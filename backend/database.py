@@ -4,6 +4,7 @@ from pathlib import Path
 
 from dotenv import load_dotenv
 from sqlalchemy import text
+from sqlalchemy.exc import SQLAlchemyError
 from sqlmodel import create_engine, SQLModel, Session
 
 import models  # noqa: F401  (importing models registers every table for create_all)
@@ -66,7 +67,8 @@ def add_missing_columns():
         with engine.begin() as conn:
             for sql in statements:
                 conn.execute(text(sql))
-    except Exception:
+    except SQLAlchemyError:
+        # Covers lost connections (OperationalError) and missing rights (ProgrammingError).
         logger.exception("Could not add missing columns; run them manually in the Supabase SQL editor")
         raise
 

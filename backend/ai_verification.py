@@ -18,7 +18,7 @@ import os
 from enum import Enum
 from typing import Optional
 
-from PIL import Image, ImageOps
+from PIL import Image, ImageOps, UnidentifiedImageError
 from pydantic import BaseModel, Field, ValidationError
 
 logger = logging.getLogger("growy.ai")
@@ -27,6 +27,20 @@ DEFAULT_MODEL = "gemini-3.5-flash-lite"
 REQUEST_TIMEOUT_MS = 30_000   # Flutter waits up to 60 s, so fail well before that
 MAX_SIDE_PX = 1024            # same size the Flutter app resizes to
 MAX_PIXELS = 40_000_000       # refuse absurdly large images ("decompression bombs")
+
+# Errors Pillow raises for files that are not usable images:
+# - UnidentifiedImageError: not an image at all (e.g. a PDF renamed to .jpg).
+# - OSError: a broken or truncated image (UnidentifiedImageError is also an OSError).
+# - SyntaxError: Pillow's verify() uses it for some corrupt formats.
+# - ValueError: unsupported image mode or bad size.
+# - Image.DecompressionBombError: huge dimensions meant to fill up the memory.
+BAD_IMAGE_ERRORS = (
+    UnidentifiedImageError,
+    OSError,
+    SyntaxError,
+    ValueError,
+    Image.DecompressionBombError,
+)
 
 
 # ------------------------------------------------------------------
@@ -133,9 +147,7 @@ def prepare_image(data: bytes) -> bytes:
             out = io.BytesIO()
             img.save(out, format="JPEG", quality=85)
             return out.getvalue()
-    except InvalidImageError:
-        raise
-    except Exception as e:  # PIL raises many different error types
+    except BAD_IMAGE_ERRORS as e:
         raise InvalidImageError("Not a readable image") from e
 
 
@@ -191,6 +203,7 @@ def _blocked_verdict() -> Verdict:
 
 def analyze_photo(jpeg_bytes: bytes) -> Verdict:
     """Asks Gemini what activity the photo shows. Raises AIServiceError on any API problem."""
+    import httpx  # installed with google-genai, which uses it to send the request
     from google.genai import errors, types
 
     client = _get_client()
@@ -208,9 +221,11 @@ def analyze_photo(jpeg_bytes: bytes) -> Verdict:
             ),
         )
     except errors.APIError as e:
+        # Gemini answered with an error: bad key (400/403), quota (429), server error (500/503)
         logger.warning("Gemini API error %s: %s", getattr(e, "code", "?"), e)
         raise AIServiceError(f"Gemini API error {getattr(e, 'code', '')}") from e
-    except Exception as e:  # timeouts, network problems
+    except (httpx.HTTPError, TimeoutError, ConnectionError) as e:
+        # Gemini could not be reached: timeout, no internet, connection dropped
         logger.warning("Gemini request failed: %r", e)
         raise AIServiceError("Could not reach Gemini") from e
 
