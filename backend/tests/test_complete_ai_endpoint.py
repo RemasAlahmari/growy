@@ -1,9 +1,10 @@
+
 """End-to-end tests for POST /habits/{habit_id}/complete/ai (Gemini is mocked)."""
 from fastapi.testclient import TestClient
 
 import ai_verification
 import main
-from conftest import get_user, habit_id, logs, make_jpeg, upload
+from conftest import REAL_ANALYZE_PHOTO, get_user, habit_id, logs, make_jpeg, upload
 from models import HabitLog
 
 FLUTTER_KEYS = {"verification_status", "predicted_label", "confidence", "points_earned"}
@@ -22,6 +23,8 @@ def test_walking_photo_is_verified_and_awards_points(client, db, fake_ai):
     assert body["points_earned"] == 10
     assert body["total_points"] == 10
     assert body["current_level"] == 1
+    assert body["leveled_up"] is False
+    assert body["attempts_remaining"] == 3
     assert body["reason"] == "Feet walking on a sidewalk."
     assert body["confidence_level"] == "high"
     assert len(calls) == 1
@@ -49,11 +52,15 @@ def test_each_habit_maps_to_its_activity(client, db, fake_ai):
 def test_level_is_recalculated(client, db, fake_ai):
     user = get_user(db)
     user.total_points = 495
-    db.add(user); db.commit()
+    db.add(user)
+    db.commit()
+
     fake_ai("walking")
     r = upload(client, habit_id(db, "Walking"))
+
     assert r.json()["total_points"] == 505
     assert r.json()["current_level"] == 2
+    assert r.json()["leveled_up"] is True
     assert get_user(db).current_level == 2
 
 
@@ -73,6 +80,7 @@ def test_object_only_is_rejected(client, db, fake_ai):
     r = upload(client, habit_id(db, "Reading"))
     _assert_rejected(r, db)
     assert "nobody" in r.json()["reason"]
+    assert r.json()["attempts_remaining"] == 2
 
 
 def test_wrong_activity_is_rejected(client, db, fake_ai):
@@ -89,6 +97,7 @@ def test_unrelated_and_unclear_are_rejected(client, db, fake_ai):
     fake_ai("unrelated", "unclear", "high", "A cat on a sofa.")
     r1 = upload(client, habit_id(db, "Reading"))
     assert r1.json()["verification_status"] == "rejected"
+
     fake_ai("unclear", "unclear", "low", "The photo is too dark.")
     r2 = upload(client, habit_id(db, "Reading"))
     assert r2.json()["verification_status"] == "rejected"
@@ -99,6 +108,7 @@ def test_rejected_photo_can_be_retried(client, db, fake_ai):
     hid = habit_id(db, "Walking")
     fake_ai("walking", "object_only", "high")
     assert upload(client, hid).json()["verification_status"] == "rejected"
+
     fake_ai("walking", "activity_in_progress", "high")
     assert upload(client, hid).json()["verification_status"] == "verified"
 
@@ -108,9 +118,10 @@ def test_second_completion_same_day_is_409_and_skips_gemini(client, db, fake_ai)
     hid = habit_id(db, "Walking")
     calls = fake_ai("walking")
     assert upload(client, hid).status_code == 200
+
     r = upload(client, hid)
     assert r.status_code == 409
-    assert len(calls) == 1          # no wasted Gemini call
+    assert len(calls) == 1
     assert get_user(db).total_points == 10
 
 
@@ -119,6 +130,7 @@ def test_other_users_completion_does_not_block(client, db, fake_ai):
     other = get_user(db, "other-uid")
     db.add(HabitLog(habit_id=hid, user_id=other.id, points_earned=10, verification_status="verified"))
     db.commit()
+
     fake_ai("walking")
     assert upload(client, hid).status_code == 200
 
@@ -148,7 +160,9 @@ def test_corrupt_image_is_415(client, db, fake_ai):
 def test_png_is_accepted(client, db, fake_ai):
     import io
     from PIL import Image
-    buf = io.BytesIO(); Image.new("RGBA", (300, 300)).save(buf, "PNG")
+
+    buf = io.BytesIO()
+    Image.new("RGBA", (300, 300)).save(buf, "PNG")
     fake_ai("walking")
     r = upload(client, habit_id(db, "Walking"), data=buf.getvalue(), content_type="image/png", filename="p.png")
     assert r.status_code == 200, r.text
@@ -164,8 +178,10 @@ def test_gemini_failure_is_503_and_saves_nothing(client, db, fake_ai):
 
 
 def test_missing_api_key_is_503(client, db, monkeypatch):
+    monkeypatch.setattr(ai_verification, "analyze_photo", REAL_ANALYZE_PHOTO)
     monkeypatch.delenv("GEMINI_API_KEY", raising=False)
     monkeypatch.setattr(ai_verification, "_client", None)
+
     r = upload(client, habit_id(db, "Walking"))
     assert r.status_code == 503
     assert logs(db) == []
@@ -187,6 +203,7 @@ def test_habit_without_ai_mapping_is_400(client, db, fake_ai):
 def test_response_matches_what_flutter_parses(client, db, fake_ai):
     fake_ai("walking")
     body = upload(client, habit_id(db, "Walking")).json()
+
     assert FLUTTER_KEYS <= body.keys()
     assert isinstance(body["verification_status"], str)
     assert isinstance(body["predicted_label"], str)
@@ -198,8 +215,10 @@ def test_response_matches_what_flutter_parses(client, db, fake_ai):
 def test_home_endpoints_see_the_verified_log(client, db, fake_ai):
     fake_ai("walking")
     upload(client, habit_id(db, "Walking"))
+
     me = client.get("/users/me").json()
     assert me["total_points"] == 10 and me["today_points"] == 10
+
     today = {h["name"]: h for h in client.get("/habits/today").json()}
     assert today["Walking"]["completed_today"] is True
     assert today["Walking"]["streak"] == 1
@@ -227,3 +246,26 @@ def test_health_reports_ai_config_without_leaking_key(client, monkeypatch):
     body = client.get("/health").json()
     assert body["ai_configured"] is True
     assert "secret-test-key" not in str(body)
+
+
+def test_ai_outage_does_not_use_up_an_attempt(client, db, fake_ai):
+    hid = habit_id(db, "Walking")
+    for _ in range(3):
+        fake_ai(error=ai_verification.AIServiceError("down"))
+        assert upload(client, hid).status_code == 503
+
+    fake_ai("walking")
+    r = upload(client, hid)
+    assert r.status_code == 200
+    assert r.json()["verification_status"] == "verified"
+
+
+def test_three_rejections_then_429(client, db, fake_ai):
+    hid = habit_id(db, "Walking")
+    fake_ai("walking", "object_only", "high")
+    remaining = [upload(client, hid).json()["attempts_remaining"] for _ in range(3)]
+    assert remaining == [2, 1, 0]
+
+    r = upload(client, hid)
+    assert r.status_code == 429
+    assert len(logs(db)) == 3

@@ -1,11 +1,34 @@
-# Same thresholds as lib/screens/home_screen.dart (_levelFloors):
-# 0-499 -> Level 1, 500-1499 -> Level 2, 1500-2999 -> Level 3, 3000+ -> Level 4 (max)
-LEVEL_FLOORS = [0, 500, 1500, 3000]
+# Points needed to reach each next level.
+# Level 1 = 0-499
+# Level 2 = 500-1499
+# Level 3 = 1500-2999
+# Level 4 = 3000+ (max)
+
+LEVEL_THRESHOLDS = [500, 1500, 3000]
+MAX_LEVEL = len(LEVEL_THRESHOLDS) + 1
 
 
-def level_for_points(total_points: int) -> int:
+def calculate_level(total_points: int) -> int:
+    # New users start at Level 1.
     level = 1
-    for i, floor in enumerate(LEVEL_FLOORS):
-        if total_points >= floor:
-            level = i + 1
+    for threshold in LEVEL_THRESHOLDS:
+        if total_points >= threshold:
+            level += 1
     return level
+
+
+def level_floor(level: int) -> int:
+    # Points at which each level starts.
+    level = max(1, min(level, MAX_LEVEL))
+    return 0 if level == 1 else LEVEL_THRESHOLDS[level - 2]
+
+
+def xp_progress(total_points: int) -> tuple[int, int | None]:
+    # Points earned inside the current level and points needed for the next.
+    level = calculate_level(total_points)
+    into_level = total_points - level_floor(level)
+
+    if level >= MAX_LEVEL:
+        return into_level, None
+
+    return into_level, LEVEL_THRESHOLDS[level - 1] - level_floor(level)

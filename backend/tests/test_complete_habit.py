@@ -1,12 +1,15 @@
+
+
 from sqlmodel import select
 from models import User, HabitLog, today_ksa
+from conftest import make_png
 
 
 def upload_photo(client, habit_id=1, content_type="image/png"):
-    # Sends a fake photo, like the Flutter app does (field name "file")
+    # Sends a small real photo, like the Flutter app does (field name "file")
     return client.post(
         f"/habits/{habit_id}/complete/ai",
-        files={"file": ("photo.png", b"fake image bytes", content_type)},
+        files={"file": ("photo.png", make_png(), content_type)},
     )
 
 
@@ -18,7 +21,7 @@ def add_rejected_attempts(session, count):
             user_id=1,
             completed_date=today_ksa(),
             points_earned=0,
-            verification_status="rejected",
+            verification_status="rejected"
         ))
     session.commit()
 
@@ -31,7 +34,7 @@ def test_first_completion_succeeds_and_adds_points(client):
     assert data["verification_status"] == "verified"
     assert data["points_earned"] == 10
     assert data["total_points"] == 10
-    assert data["current_level"] == 0
+    assert data["current_level"] == 1
     assert data["leveled_up"] is False
 
 
@@ -75,15 +78,16 @@ def test_unknown_habit_returns_404(client):
     assert response.status_code == 404
 
 
-def test_reaching_100_points_levels_up(client, session):
+def test_reaching_500_points_levels_up(client, session):
     user = session.exec(select(User)).first()
-    user.total_points = 95
+    user.total_points = 495
     session.add(user)
     session.commit()
 
     response = upload_photo(client)
 
+    assert response.status_code == 200
     data = response.json()
-    assert data["total_points"] == 105
-    assert data["current_level"] == 1
+    assert data["total_points"] == 505
+    assert data["current_level"] == 2
     assert data["leveled_up"] is True
