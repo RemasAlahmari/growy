@@ -8,13 +8,13 @@ from typing import Optional
 from fastapi import FastAPI, Depends, HTTPException, UploadFile, File, Query
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import func, text, update
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlmodel import SQLModel, Session, select, Field
 
 import ai_verification
 import groups
 import photos
-from auth import verify_token, init_firebase, login_check_mode
+from auth import verify_token, init_firebase, login_check_mode, FIREBASE_SETUP_ERRORS
 from database import create_db_and_tables, database_kind, get_session, engine
 from deps import get_current_user
 from leveling import calculate_level, xp_progress
@@ -84,7 +84,8 @@ async def lifespan(app: FastAPI):
                 logger.info("Group %s", line)
     try:
         init_firebase()
-    except Exception:
+    except FIREBASE_SETUP_ERRORS:
+        # Bad key JSON / unreadable key file: explain what to check, then stop the server.
         logger.error(
             "Firebase login checks could not start. Check FIREBASE_PROJECT_ID in backend/.env, "
             "or the service-account key in FIREBASE_SERVICE_ACCOUNT / FIREBASE_CREDENTIALS if you set one."
@@ -266,7 +267,8 @@ def health_check(session: Session = Depends(get_session)):
     try:
         session.exec(text("SELECT 1"))
         database = "ok"
-    except Exception as e:
+    except SQLAlchemyError as e:
+        # e.g. OperationalError: Supabase is down or the connection string is wrong
         logger.warning("Health check: database unreachable: %s", e)
         database = "unreachable"
     return {
