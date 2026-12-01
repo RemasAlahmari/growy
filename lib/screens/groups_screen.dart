@@ -13,6 +13,7 @@ import '../core/motion/motion.dart';
 import '../services/api_client.dart';
 import '../theme/app_theme.dart';
 
+import '../models/group.dart';
 /// Groups tab. "Groups to join" (suggestions) sits at the top as a swipeable
 /// strip; "My Groups" follows below it.
 class GroupsScreen extends StatefulWidget {
@@ -25,8 +26,8 @@ class GroupsScreen extends StatefulWidget {
 class _GroupsScreenState extends State<GroupsScreen> {
   static const int _maxSuggestions = 5;
 
-  List<_Group>? _myGroups;
-  List<_Group> _discover = [];
+  List<Group>? _myGroups;
+  List<Group> _discover = [];
   final Set<String> _joining = {};
   bool _failed = false;
 
@@ -48,10 +49,11 @@ class _GroupsScreenState extends State<GroupsScreen> {
         _discover = results[1];
         _failed = false;
       });
-    } catch (e) {
-      debugPrint('Could not load groups: $e');
+   } catch (e, st) {
+  debugPrint('Could not load groups: $e\n$st');
       if (mounted) setState(() => _failed = true);
     }
+    
   }
 
   void _toast(String message, {SnackBarAction? action}) {
@@ -60,7 +62,7 @@ class _GroupsScreenState extends State<GroupsScreen> {
     messenger.showSnackBar(SnackBar(content: Text(message), action: action));
   }
 
-  Future<void> _join(_Group group) async {
+  Future<void> _join(Group group) async {
     setState(() => _joining.add(group.id));
     try {
       final joined = await _groupsData.joinGroup(group.id);
@@ -78,7 +80,7 @@ class _GroupsScreenState extends State<GroupsScreen> {
     }
   }
 
-  Future<void> _dismiss(_Group group) async {
+  Future<void> _dismiss(Group group) async {
     final index = _discover.indexWhere((g) => g.id == group.id);
     if (index == -1) return;
     setState(() => _discover.removeAt(index));
@@ -102,7 +104,7 @@ class _GroupsScreenState extends State<GroupsScreen> {
     );
   }
 
-  Future<void> _openGroup(_Group group) async {
+  Future<void> _openGroup(Group group) async {
     final left = await Navigator.of(context).push<bool>(
       MaterialPageRoute(builder: (_) => _GroupDetailsScreen(group: group)),
     );
@@ -177,7 +179,7 @@ class _GroupsScreenState extends State<GroupsScreen> {
   // Opens the "Create a group" card. On success the user is already a member,
   // and a dialog shows the invite code to share.
   Future<void> _showCreateGroup() async {
-    final created = await showModalBottomSheet<_Group>(
+    final created = await showModalBottomSheet<Group>(
       context: context,
       isScrollControlled: true,
       backgroundColor: _GrowyColors.background,
@@ -199,7 +201,7 @@ class _GroupsScreenState extends State<GroupsScreen> {
   }
 
   Future<void> _showJoinWithCode() async {
-    final joined = await showModalBottomSheet<_Group>(
+    final joined = await showModalBottomSheet<Group>(
       context: context,
       isScrollControlled: true,
       backgroundColor: _GrowyColors.background,
@@ -656,7 +658,7 @@ class _CreateGroupSheetState extends State<_CreateGroupSheet> {
 
 /// Shown right after creating a group: the invite code with Copy and Share.
 class _GroupCreatedDialog extends StatelessWidget {
-  final _Group group;
+  final Group group;
   const _GroupCreatedDialog({required this.group});
 
   @override
@@ -790,7 +792,7 @@ InputDecoration _sheetInputDecoration({String? hint, String? errorText}) {
 /// One group: header, the user's standing, the group goal and the leaderboard.
 /// Pops with `true` if the user left the group.
 class _GroupDetailsScreen extends StatefulWidget {
-  final _Group group;
+  final Group group;
   const _GroupDetailsScreen({super.key, required this.group});
 
   @override
@@ -800,11 +802,11 @@ class _GroupDetailsScreen extends StatefulWidget {
 class _GroupDetailsScreenState extends State<_GroupDetailsScreen> {
   static const int _topCount = 10;
 
-  List<_LeaderboardEntry>? _entries;
+  List<LeaderboardEntry>? _entries;
   bool _failed = false;
   bool _leaving = false;
 
-  _Group get group => widget.group;
+  Group get group => widget.group;
 
   @override
   void initState() {
@@ -869,7 +871,7 @@ class _GroupDetailsScreenState extends State<_GroupDetailsScreen> {
   }
 
   /// "120 XP behind Sara (#1)" or "You're leading the group!"
-  String _standingLine(List<_LeaderboardEntry> entries) {
+  String _standingLine(List<LeaderboardEntry> entries) {
     if (group.userRank <= 1) return "You're leading the group!";
     final ahead = entries.where((e) => e.rank == group.userRank - 1);
     if (ahead.isEmpty) return 'Keep verifying habits to climb the board.';
@@ -1055,7 +1057,7 @@ class _GroupDetailsScreenState extends State<_GroupDetailsScreen> {
 
   /// The user's own row gets one soft shimmer once the list has settled,
   /// so they can find themselves at a glance.
-  Widget _highlightIfMe(_LeaderboardEntry entry) {
+  Widget _highlightIfMe(LeaderboardEntry entry) {
     final row = _LeaderboardItem(entry: entry);
     if (!entry.isMe || GrowyMotion.reduced(context)) return row;
     return row.animate(delay: 900.ms).shimmer(
@@ -1064,7 +1066,7 @@ class _GroupDetailsScreenState extends State<_GroupDetailsScreen> {
         );
   }
 
-  List<Widget> _leaderboard(List<_LeaderboardEntry> entries) {
+  List<Widget> _leaderboard(List<LeaderboardEntry> entries) {
     final top = entries.take(_topCount).toList();
     final me = entries.where((e) => e.isMe);
     final meOutsideTop = me.isNotEmpty && me.first.rank > _topCount;
@@ -1114,7 +1116,7 @@ class _GroupDetailsScreenState extends State<_GroupDetailsScreen> {
 /// The full leaderboard, which doubles as the member list.
 class _GroupMembersScreen extends StatelessWidget {
   final String groupName;
-  final List<_LeaderboardEntry> entries;
+  final List<LeaderboardEntry> entries;
 
   const _GroupMembersScreen({
     super.key,
@@ -1150,7 +1152,7 @@ class _GroupMembersScreen extends StatelessWidget {
 /// Circle with the group's category icon. Alternates green/pink tints
 /// so a list of groups doesn't look identical.
 class _GroupAvatar extends StatelessWidget {
-  final _Group group;
+  final Group group;
   final double size;
 
   const _GroupAvatar({super.key, required this.group, this.size = 48});
@@ -1185,7 +1187,7 @@ class _GroupAvatar extends StatelessWidget {
 /// A group the user belongs to. Rank and points are the visual focus.
 /// The whole card is tappable and opens Group Details.
 class _JoinedGroupCard extends StatelessWidget {
-  final _Group group;
+  final Group group;
   final VoidCallback onTap;
 
   const _JoinedGroupCard({super.key, required this.group, required this.onTap});
@@ -1271,10 +1273,10 @@ class _JoinedGroupCard extends StatelessWidget {
 /// Horizontal strip of suggested groups ("Groups to join"). Used at the top
 /// of the Groups page and, through [GroupsToJoinStrip], on Home.
 class _DiscoverStrip extends StatelessWidget {
-  final List<_Group> groups;
+  final List<Group> groups;
   final Set<String> joining;
-  final void Function(_Group group) onJoin;
-  final void Function(_Group group)? onDismiss;
+  final void Function(Group group) onJoin;
+  final void Function(Group group)? onDismiss;
   final Duration baseDelay;
 
   const _DiscoverStrip({
@@ -1340,7 +1342,7 @@ class _DiscoverStrip extends StatelessWidget {
 /// One suggested group in the strip: icon, name, two lines of description,
 /// "Join", and a menu with "Not interested".
 class _DiscoverStripCard extends StatelessWidget {
-  final _Group group;
+  final Group group;
   final bool isJoining;
   final VoidCallback onJoin;
   final VoidCallback? onDismiss;
@@ -1458,7 +1460,7 @@ class GroupsToJoinStrip extends StatefulWidget {
 }
 
 class _GroupsToJoinStripState extends State<GroupsToJoinStrip> {
-  List<_Group> _groups = [];
+  List<Group> _groups = [];
   final Set<String> _joining = {};
 
   @override
@@ -1476,7 +1478,7 @@ class _GroupsToJoinStripState extends State<GroupsToJoinStrip> {
     }
   }
 
-  Future<void> _join(_Group group) async {
+  Future<void> _join(Group group) async {
     final messenger = ScaffoldMessenger.of(context);
     setState(() => _joining.add(group.id));
     try {
@@ -1535,7 +1537,7 @@ class _GroupsToJoinStripState extends State<GroupsToJoinStrip> {
 /// The group's invite code, with Copy and Share, so members can bring
 /// friends in through "Join with a code".
 class _InviteCodeCard extends StatefulWidget {
-  final _Group group;
+  final Group group;
   const _InviteCodeCard({required this.group});
 
   @override
@@ -1629,7 +1631,7 @@ class _InviteCodeCardState extends State<_InviteCodeCard> {
 
 /// The group's shared goal with its progress bar and end date.
 class _GroupProgressCard extends StatelessWidget {
-  final _GroupGoal goal;
+  final GroupGoal goal;
   const _GroupProgressCard({super.key, required this.goal});
 
   @override
@@ -1670,7 +1672,7 @@ class _GroupProgressCard extends StatelessWidget {
 
 /// One leaderboard row. Ranks 1–3 get a medal; the user's own row is highlighted.
 class _LeaderboardItem extends StatelessWidget {
-  final _LeaderboardEntry entry;
+  final LeaderboardEntry entry;
   const _LeaderboardItem({super.key, required this.entry});
 
   Color? get _medalColor {
@@ -2355,21 +2357,21 @@ class _GroupNameTakenException implements Exception {
 }
 
 class _GroupsData {
-  static List<_Group> _groups(dynamic json) => (json as List<dynamic>)
-      .map((item) => _Group.fromJson(item as Map<String, dynamic>))
+  static List<Group> _groups(dynamic json) => (json as List<dynamic>)
+      .map((item) => Group.fromJson(item as Map<String, dynamic>))
       .toList();
 
   /// GET /groups/mine
-  Future<List<_Group>> getMyGroups() async =>
+  Future<List<Group>> getMyGroups() async =>
       _groups(await ApiClient.getJson('/groups/mine'));
 
   /// GET /groups/discover
-  Future<List<_Group>> getDiscoverGroups() async =>
+  Future<List<Group>> getDiscoverGroups() async =>
       _groups(await ApiClient.getJson('/groups/discover'));
 
   /// POST /groups: creates a group; the creator joins it automatically,
   /// so the reply includes the invite code.
-  Future<_Group> createGroup({
+  Future<Group> createGroup({
     required String name,
     required String description,
     required String iconKey,
@@ -2382,7 +2384,7 @@ class _GroupsData {
         'icon_key': iconKey,
         if (goalTarget != null) 'goal_target': goalTarget,
       });
-      return _Group.fromJson(json as Map<String, dynamic>);
+      return Group.fromJson(json as Map<String, dynamic>);
     } on ApiException catch (e) {
       if (e.statusCode == 409) throw const _GroupNameTakenException();
       rethrow;
@@ -2390,18 +2392,18 @@ class _GroupsData {
   }
 
   /// POST /groups/{id}/join
-  Future<_Group> joinGroup(String groupId) async {
+  Future<Group> joinGroup(String groupId) async {
     final json = await ApiClient.postJson('/groups/$groupId/join');
-    return _Group.fromJson(json as Map<String, dynamic>);
+    return Group.fromJson(json as Map<String, dynamic>);
   }
 
   /// POST /groups/join {group_code}
-  Future<_Group> joinGroupByCode(String code) async {
+  Future<Group> joinGroupByCode(String code) async {
     try {
       final json = await ApiClient.postJson('/groups/join', {
         'group_code': code.trim().toUpperCase(),
       });
-      return _Group.fromJson(json as Map<String, dynamic>);
+      return Group.fromJson(json as Map<String, dynamic>);
     } on ApiException catch (e) {
       if (e.statusCode == 404) throw const _GroupCodeNotFoundException();
       rethrow;
@@ -2433,11 +2435,11 @@ class _GroupsData {
   }
 
   /// GET /groups/{id}/leaderboard (every member, ranked)
-  Future<List<_LeaderboardEntry>> getLeaderboard(String groupId) async {
+  Future<List<LeaderboardEntry>> getLeaderboard(String groupId) async {
     final list =
         await ApiClient.getJson('/groups/$groupId/leaderboard') as List<dynamic>;
     return list
-        .map((item) => _LeaderboardEntry.fromJson(item as Map<String, dynamic>))
+        .map((item) => LeaderboardEntry.fromJson(item as Map<String, dynamic>))
         .toList();
   }
 }

@@ -1,4 +1,7 @@
-"""Groups: discover, join, join by code, dismiss/undo, leave, leaderboard, goals."""
+"""Groups: create, discover, join, join by code, dismiss/undo, leave, leaderboard, goals.
+
+Run from the backend folder:  python -m pytest tests/test_groups.py -v
+"""
 from datetime import datetime, timedelta, timezone
 
 from sqlmodel import select
@@ -206,3 +209,114 @@ def test_membership_rows_are_unique(db):
         db.rollback()
         raised = True
     assert raised
+
+
+# ---------------------------------------------------------------------------
+# Create a group (POST /groups) and group points.
+# The ID in each comment is the row in Growy_Test_Outcomes.
+# ---------------------------------------------------------------------------
+def create_group(client, name="Night Readers", icon_key="book", goal_target=None,
+                 description="Read before bed."):
+    # Sends POST /groups like the "Create a group" sheet in the app.
+    body = {"name": name, "description": description, "icon_key": icon_key}
+    if goal_target is not None:
+        body["goal_target"] = goal_target
+    return client.post("/groups", json=body)
+
+
+def test_create_group(client):
+    # IT-FR6.1-01: a valid group is created and the creator is already a member.
+    r = create_group(client)
+    assert r.status_code == 200, r.text
+    g = r.json()
+    assert g["group_name"] == "Night Readers"
+    assert g["is_joined"] is True
+    assert g["member_count"] == 1
+
+
+def test_create_group_invite_code(client):
+    # IT-FR6.1-02: 6 characters, never 0, O, 1, I or L; two groups get different codes.
+    code_a = create_group(client, name="Group A").json()["group_code"]
+    code_b = create_group(client, name="Group B").json()["group_code"]
+    assert len(code_a) == 6
+    for letter in "0O1IL":
+        assert letter not in code_a
+    assert code_a != code_b
+
+
+def test_create_group_type_decides_category(client):
+    # IT-FR6.1-03: book -> Study, run/water/workout -> Health, "RUN" is accepted;
+    # the new group is in My Groups.
+    assert create_group(client, name="Readers", icon_key="book").json()["category"] == "Study"
+    assert create_group(client, name="Walkers", icon_key="run").json()["category"] == "Health"
+    assert create_group(client, name="Drinkers", icon_key="water").json()["category"] == "Health"
+    assert create_group(client, name="Lifters", icon_key="workout").json()["category"] == "Health"
+    assert create_group(client, name="Runners", icon_key="RUN").json()["icon_key"] == "run"
+    assert "Readers" in [g["group_name"] for g in client.get("/groups/mine").json()]
+
+
+def test_create_group_name_rules(client):
+    # IT-FR6.1-04: extra spaces are removed; 2 and 41 characters are refused.
+    assert create_group(client, name="  My   Group ").json()["group_name"] == "My Group"
+    assert create_group(client, name="ab").status_code == 422
+    assert create_group(client, name="x" * 41).status_code == 422
+
+
+def test_create_group_description_too_long(client):
+    # IT-FR6.1-05: a description over 200 characters is refused.
+    assert create_group(client, description="d" * 201).status_code == 422
+
+
+def test_create_group_unknown_type(client):
+    # IT-FR6.1-06: only run, book, water and workout exist.
+    assert create_group(client, icon_key="swim").status_code == 422
+
+
+def test_create_group_goal(client):
+    # IT-FR6.1-07: no goal -> null; 1000 -> title; 99, 0 and 100001 are refused.
+    assert create_group(client, name="No Goal").json()["goal"] is None
+    goal = create_group(client, name="Big Goal", goal_target=1000).json()["goal"]
+    assert goal["title"] == "Earn 1,000 XP together this month"
+    assert create_group(client, name="Goal 99", goal_target=99).status_code == 422
+    assert create_group(client, name="Goal 0", goal_target=0).status_code == 422
+    assert create_group(client, name="Goal Huge", goal_target=100001).status_code == 422
+
+
+def test_create_group_name_taken(client, db):
+    # IT-FR6.1-08: "Study Together" exists, so "study together" -> 409.
+    seed(db)
+    assert create_group(client, name="study together").status_code == 409
+
+
+def test_created_group_found_and_joined_by_another_user(client):
+    # IT-FR6.1-09: another user sees it in discover without the code, and joins with the code.
+    code = create_group(client).json()["group_code"]
+    as_other()
+    found = [g for g in client.get("/groups/discover").json() if g["group_name"] == "Night Readers"]
+    assert len(found) == 1
+    assert found[0]["group_code"] is None
+    r = client.post("/groups/join", json={"group_code": code})
+    assert r.status_code == 200, r.text
+    assert r.json()["member_count"] == 2
+    as_tester()
+
+
+def test_only_the_groups_habit_counts(client, db, fake_ai):
+    # IT-FR6.3-05: in a Reading group, a Walking photo adds 0 and a Reading photo adds 10.
+    gid = seed(db)["Study Together"]
+    client.post(f"/groups/{gid}/join")
+    fake_ai("walking")
+    upload(client, habit_id(db, "Walking"))
+    assert client.get("/groups/mine").json()[0]["user_points"] == 0
+    fake_ai("reading")
+    upload(client, habit_id(db, "Reading"))
+    assert client.get("/groups/mine").json()[0]["user_points"] == 10
+
+
+def test_leave_and_rejoin_starts_from_zero(client, db):
+    # IT-FR6.4-03: after leaving and joining again, earlier points don't count.
+    gid = seed(db)["Study Together"]
+    client.post(f"/groups/{gid}/join")
+    upload(client, habit_id(db, "Reading"))          # +10 in the group
+    client.delete(f"/groups/{gid}/membership")      # leave
+    assert client.post(f"/groups/{gid}/join").json()["user_points"] == 0

@@ -70,7 +70,7 @@ class JoinedGroup {
     'run': ['walk', 'run', 'step', 'jog'],
     'book': ['read', 'study', 'book', 'notes', 'homework'],
     'water': ['water', 'drink', 'hydrat'],
-    'mind': ['meditat', 'stretch', 'yoga', 'breath', 'breakfast'],
+    'workout': ['workout', 'gym', 'exercise'],  
   };
 
   /// The group's type: its icon_key, or guessed from its name.
@@ -85,7 +85,7 @@ class JoinedGroup {
       return 'book';
     }
     if (n.contains('water') || n.contains('hydrat')) return 'water';
-    if (n.contains('mind') || n.contains('meditat')) return 'mind';
+   
     return '';
   }
 
