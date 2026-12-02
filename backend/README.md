@@ -38,7 +38,7 @@ On startup the server creates missing tables and columns, and adds the four defa
 habits (Reading, Walking, Workout, Drink Water) and the seven default groups if they
 are missing. To also refresh the habits' points and photo instructions, run
 `python seed_habits.py`. There is no "create group" screen yet, so new groups are
-added to `ROOMS` in `seed_groups.py`.
+added to `GROUPS` in `seed_groups.py`.
 
 Check http://localhost:8000/health. You should see (`database_type` is `postgresql` with Supabase):
 
@@ -73,7 +73,7 @@ All except `/health` need `Authorization: Bearer <Firebase ID token>`.
 | POST / DELETE | `/users/me/photo` | Me page profile photo (multipart field `file`) |
 | GET | `/photos/{token}.jpg` | Shows a saved photo (no login needed: the random token is the key) |
 | GET | `/groups/mine`, `/groups/discover` | Groups screen and the Home "Groups to join" strip |
-| POST | `/groups/{id}/join`, `/groups/join` (`{"room_code": "STUDY24"}`) | Join from a card / with a code (404 = unknown code) |
+| POST | `/groups/{id}/join`, `/groups/join` (`{"group_code": "STUDY24"}`) | Join from a card / with a code (404 = unknown code) |
 | POST / DELETE | `/groups/{id}/dismiss` | "Not interested" / Undo |
 | DELETE | `/groups/{id}/membership` | Leave a group |
 | GET | `/groups/{id}/leaderboard` | Group page leaderboard and member list (members only, else 403) |

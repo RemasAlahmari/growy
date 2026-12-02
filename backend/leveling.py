@@ -1,8 +1,12 @@
-# Points needed to reach each next level.
-# Level 1 = 0-499
-# Level 2 = 500-1499
-# Level 3 = 1500-2999
-# Level 4 = 3000+ (max)
+
+# Points needed to reach each level. Every user starts at Level 1.
+# Level 1 = 0-499, Level 2 = 500-1499, Level 3 = 1500-2999, Level 4 = 3000+ (max)
+# The Flutter app uses the same numbers for its progress bar
+# (_levelFloors in home_screen.dart). The avatar stage is the same as the level.
+LEVEL_THRESHOLDS = [500, 1500, 3000]  # points to reach Level 2, 3 and 4
+MIN_LEVEL = 1
+MAX_LEVEL = MIN_LEVEL + len(LEVEL_THRESHOLDS)  # 4
+
 
 LEVEL_THRESHOLDS = [500, 1500, 3000]
 MAX_LEVEL = len(LEVEL_THRESHOLDS) + 1

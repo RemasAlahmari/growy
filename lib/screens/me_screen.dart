@@ -10,10 +10,15 @@ import 'package:image_picker/image_picker.dart';
 
 import '../core/motion/motion.dart';
 import '../models/character_config.dart';
+import '../services/api_client.dart';
+import '../services/avatar_gender_store.dart';
+import '../services/avatar_service.dart';
 import '../theme/app_theme.dart';
+import '../utils/avatar_stage.dart';
 import '../theme/theme_controller.dart';
 import 'avatar_customizer_screen.dart';
 import 'login_screen.dart';
+import '../widgets/reminder_settings_card.dart';
 
 /// Me tab: identity, progress, personal info and account options.
 class MeScreen extends StatefulWidget {
@@ -26,8 +31,10 @@ class MeScreen extends StatefulWidget {
 class _MeScreenState extends State<MeScreen> {
   _UserProfile? _user;
 
-  /// The avatar look. TODO: load and save it the same way your Home screen does.
+  /// The avatar look and boy/girl, loaded the same way as on Home
+  /// (GET /users/me/avatar), so Customize starts from the saved avatar.
   CharacterConfig _avatarConfig = CharacterConfig.defaultConfig();
+  AvatarGender _avatarGender = AvatarGender.girl;
   bool _failed = false;
 
   @override
@@ -37,6 +44,7 @@ class _MeScreenState extends State<MeScreen> {
   }
 
   Future<void> _load() async {
+    if (!await _sessionStillValid()) return;
     try {
       final user = await _meData.getMe();
       if (mounted) {
@@ -45,18 +53,43 @@ class _MeScreenState extends State<MeScreen> {
           _failed = false;
         });
       }
-    } catch (_) {
+    } catch (e) {
+      debugPrint('Could not load profile: $e');
       if (mounted) setState(() => _failed = true);
+    }
+    _loadAvatar();
+  }
+
+  Future<void> _loadAvatar() async {
+    try {
+      final config = await AvatarService().getMyAvatar();
+      final gender = await AvatarGenderStore.resolve(
+        backendValue: _meData.gender,
+      );
+      if (!mounted) return;
+      setState(() {
+        _avatarConfig = config;
+        _avatarGender = gender;
+      });
+    } catch (e) {
+      debugPrint('Could not load saved avatar: $e');
     }
   }
 
   Future<void> _openCustomizer() async {
     final result = await Navigator.of(context).push<CharacterConfig>(
       MaterialPageRoute(
-        builder: (_) => AvatarCustomizerScreen(initialConfig: _avatarConfig),
+        builder: (_) => AvatarCustomizerScreen(
+          initialConfig: _avatarConfig,
+          initialGender: _avatarGender,
+          level: _user?.level ?? 1,
+        ),
       ),
     );
-    if (result != null && mounted) setState(() => _avatarConfig = result);
+    if (result != null && mounted) {
+      setState(() => _avatarConfig = result);
+      _loadAvatar(); // picks up a girl/boy switch
+    }
   }
 
   Future<void> _openEditProfile(_UserProfile user) async {
@@ -133,6 +166,37 @@ class _MeScreenState extends State<MeScreen> {
       MaterialPageRoute(builder: (_) => LoginScreen()),
       (route) => false,
     );
+  }
+
+  /// After an email change is confirmed, Firebase ends the old session.
+  /// Sends the user to Login with a clear message instead of failing.
+  Future<bool> _sessionStillValid() async {
+    try {
+      await FirebaseAuth.instance.currentUser?.reload();
+      return true;
+    } on FirebaseAuthException catch (e) {
+      const ended = {
+        'user-token-expired',
+        'invalid-user-token',
+        'user-not-found',
+      };
+      if (!ended.contains(e.code)) return true;
+      await FirebaseAuth.instance.signOut();
+      if (!mounted) return false;
+      final messenger = ScaffoldMessenger.of(context);
+      Navigator.of(context, rootNavigator: true).pushAndRemoveUntil(
+        MaterialPageRoute(builder: (_) => LoginScreen()),
+        (route) => false,
+      );
+      messenger.showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Your email was changed. Please log in with your new email.',
+          ),
+        ),
+      );
+      return false;
+    }
   }
 
   @override
@@ -218,6 +282,9 @@ class _MeScreenState extends State<MeScreen> {
                         onPressed: () => _openEditProfile(user),
                       ),
                     ),
+                    const SizedBox(height: _GrowySpacing.xl),
+                    const _SectionHeader(title: 'Reminders'),
+                    const ReminderSettingsCard(),
                     const SizedBox(height: _GrowySpacing.xl),
                     const _SectionHeader(title: 'Account'),
                     _GrowyCard(
@@ -477,9 +544,14 @@ class _EditProfileScreenState extends State<_EditProfileScreen> {
   bool get _emailChanged =>
       _email.text.trim().toLowerCase() != widget.user.email.toLowerCase();
 
+  /// True only if the user really typed a different username. Capitals don't
+  /// count ("Zad" = "zad"), because the backend saves usernames in lowercase.
+  bool get _usernameChanged =>
+      _username.text.trim().toLowerCase() != widget.user.username.toLowerCase();
+
   bool get _isDirty =>
       _displayName.text.trim() != widget.user.displayName ||
-      _username.text.trim().toLowerCase() != widget.user.username ||
+      _usernameChanged ||
       _emailChanged;
 
   // ----------------------------------------------------------- actions
@@ -506,14 +578,16 @@ class _EditProfileScreenState extends State<_EditProfileScreen> {
         );
         messenger.showSnackBar(
           const SnackBar(
-            content: Text('Check your new inbox to confirm the email change.'),
+           content: Text('Check your new inbox and tap the link. Then log in again with your new email.',),
           ),
         );
       }
 
+      // The username is only sent when it changed, so saving a new display
+      // name or email never fails with "That username is taken".
       await _meData.updateMe(
         displayName: _displayName.text.trim(),
-        username: _username.text.trim(),
+        username: _usernameChanged ? _username.text.trim() : null,
       );
       if (mounted) Navigator.of(context).pop(true);
     } on _UsernameTakenException {
@@ -529,56 +603,11 @@ class _EditProfileScreenState extends State<_EditProfileScreen> {
       if (mounted) setState(() => _saving = false);
     }
   }
-
   Future<String?> _askCurrentPassword() {
-    final controller = TextEditingController();
     return showDialog<String>(
       context: context,
-      builder: (context) => AlertDialog(
-        backgroundColor: _GrowyColors.background,
-        surfaceTintColor: _GrowyColors.background,
-        title: Text('Confirm it\'s you', style: _GrowyText.sectionTitle),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              'Enter your current password to change your email.',
-              style: _GrowyText.body,
-            ),
-            const SizedBox(height: _GrowySpacing.md),
-            TextField(
-              controller: controller,
-              obscureText: true,
-              autofocus: true,
-              style: _GrowyText.body,
-              decoration: _inputDecoration(hint: 'Current password'),
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(),
-            child: Text(
-              'Cancel',
-              style: _GrowyText.body.copyWith(
-                color: _GrowyColors.textSecondary,
-              ),
-            ),
-          ),
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(controller.text),
-            child: Text(
-              'Continue',
-              style: _GrowyText.body.copyWith(
-                color: _GrowyColors.primary,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-          ),
-        ],
-      ),
-    ).whenComplete(controller.dispose);
+      builder: (_) => const _CurrentPasswordDialog(),
+    );
   }
 
   Future<void> _changePassword() async {
@@ -957,9 +986,11 @@ Future<_UserProfile?> _pickProfilePhoto(
   } catch (e) {
     debugPrint('Profile photo failed: $e');
     messenger.showSnackBar(
-      const SnackBar(
+      SnackBar(
         content: Text(
-          "Couldn't update your photo. Check that Growy can access your photos.",
+          e is ApiException
+              ? e.message
+              : "Couldn't update your photo. Check that Growy can access your photos.",
         ),
       ),
     );
@@ -1772,9 +1803,9 @@ class _UserProfile {
       displayName: (json['display_name'] ?? json['username'] ?? '') as String,
       username: (json['username'] ?? '') as String,
       email: (json['email'] ?? '') as String,
-      photoUrl: json['profile_image_url'] as String?,
+      photoUrl: ApiClient.absoluteUrl(json['profile_image_url'] as String?),
       totalXp: (json['total_points'] ?? 0) as int,
-      level: (json['current_level'] ?? 0) as int,
+      level: (json['current_level'] ?? 1) as int,
       xpIntoLevel: (json['xp_into_level'] ?? 0) as int,
       xpForNextLevel: json['xp_for_next_level'] as int?,
       currentStreak: (json['streak_days'] ?? 0) as int,
@@ -1820,8 +1851,9 @@ class _AccountService {
 
   static Future<void> signOut() => _auth.signOut();
 
-  /// User-friendly message for a Firebase error.
+  /// User-friendly message for a Firebase or backend error.
   static String messageFor(Object error) {
+    if (error is ApiException) return error.message;
     if (error is FirebaseAuthException) {
       switch (error.code) {
         case 'wrong-password':
@@ -1846,98 +1878,69 @@ class _AccountService {
   }
 }
 
-/// Growy's level thresholds (same as the backend):
-/// 0–99 → 0, 100–499 → 1, 500–1499 → 2, 1500–2999 → 3, 3000+ → 4 (max).
-///
-/// The backend's `current_level` is the source of truth. These helpers only
-/// work out the progress bar ("950 / 1,500 XP") and the sample data.
-const List<int> _kLevelFloors = [0, 100, 500, 1500, 3000];
+// Levels: 0–499 XP → 1, 500–1499 → 2, 1500–2999 → 3, 3000+ → 4 (max).
+// The backend calculates them (backend/leveling.py) and sends current_level,
+// xp_into_level and xp_for_next_level in GET /users/me.
 
-int get _kMaxLevel => _kLevelFloors.length - 1; // 4
-
-int _levelForXp(int totalXp) {
-  var level = 0;
-  for (var i = 0; i < _kLevelFloors.length; i++) {
-    if (totalXp >= _kLevelFloors[i]) level = i;
-  }
-  return level;
-}
-
-/// XP at which [level] starts.
-int _levelFloorXp(int level) => _kLevelFloors[level.clamp(0, _kMaxLevel)];
-
-/// XP needed to go from [level] to the next one, or null at max level.
-int? _xpNeededAfterLevel(int level) {
-  if (level >= _kMaxLevel) return null;
-  return _kLevelFloors[level + 1] - _kLevelFloors[level];
-}
-
-// ───────────────────────────────────────────────────────────── sample data
-// Sample profile so the page works before the backend is ready.
-// TODO(backend): getMe → GET /users/me, updateMe → PUT /users/me (409 = username taken),
-// uploadPhoto → POST /users/me/photo (multipart, returns profile_image_url),
-// removePhoto → DELETE /users/me/photo.
+// ───────────────────────────────────────────────────────────── backend
+// getMe → GET /users/me, updateMe → PUT /users/me (409 = username taken),
+// uploadPhoto → POST /users/me/photo, removePhoto → DELETE /users/me/photo.
+// The backend keeps a 640 px copy of the photo and returns profile_image_url.
 
 class _UsernameTakenException implements Exception {
   const _UsernameTakenException();
 }
 
 class _MeData {
-  static const Set<String> _taken = {'sara', 'admin', 'growy'};
-  late _UserProfile _user;
+  _UserProfile? _user;
 
-  _MeData() {
-    const totalXp = 2450;
-    final level = _levelForXp(totalXp);
-    final next = _xpNeededAfterLevel(level);
-    _user = _UserProfile(
-      id: 'me',
-      displayName: 'Zad',
-      username: 'zad',
-      email: _AccountService.currentEmail ?? 'zad@growy.app',
-      totalXp: totalXp,
-      level: level,
-      xpIntoLevel: totalXp - _levelFloorXp(level),
-      xpForNextLevel: next,
-      currentStreak: 15,
-      longestStreak: 21,
-      habitsCompleted: 86,
-      groupsJoined: 3,
-      photosVerified: 86,
-    );
-  }
+  /// 'male' / 'female' from the backend (used to pick the boy/girl avatar).
+  String? gender;
 
   Future<_UserProfile> getMe() async {
-    await Future.delayed(const Duration(milliseconds: 300));
-    return _user;
+    final json = await ApiClient.getJson('/users/me') as Map<String, dynamic>;
+    return _remember(json);
   }
 
+  /// [username] is null when it didn't change; the backend then leaves it as is.
   Future<_UserProfile> updateMe({
     required String displayName,
-    required String username,
+    String? username,
   }) async {
-    await Future.delayed(const Duration(milliseconds: 300));
-    final clean = username.trim().toLowerCase();
-    if (clean != _user.username && _taken.contains(clean)) {
-      throw const _UsernameTakenException();
+    try {
+      final json = await ApiClient.putJson('/users/me', {
+        'display_name': displayName.trim(),
+        if (username != null) 'username': username.trim(),
+      }) as Map<String, dynamic>;
+      return _remember(json);
+    } on ApiException catch (e) {
+      if (e.statusCode == 409) throw const _UsernameTakenException();
+      rethrow;
     }
-    _user = _user.copyWith(displayName: displayName.trim(), username: clean);
-    return _user;
   }
 
-  /// Sample version keeps the picked bytes in memory. With the backend,
-  /// upload `photo` and use the returned `profile_image_url` (keep the
-  /// bytes too, so the new photo shows instantly without a download).
+  /// Uploads the photo; the picked bytes are kept too, so the new photo
+  /// shows instantly without downloading it again.
   Future<_UserProfile> uploadPhoto(XFile photo, Uint8List bytes) async {
-    await Future.delayed(const Duration(milliseconds: 300));
-    _user = _user.copyWith(photoBytes: bytes);
-    return _user;
+    final json = await ApiClient.uploadImage(
+      '/users/me/photo',
+      bytes,
+      filename: photo.name.isEmpty ? 'profile.jpg' : photo.name,
+    ) as Map<String, dynamic>;
+    _user = _remember(json).copyWith(photoBytes: bytes);
+    return _user!;
   }
 
   Future<_UserProfile> removePhoto() async {
-    await Future.delayed(const Duration(milliseconds: 300));
-    _user = _user.copyWith(clearPhoto: true);
-    return _user;
+    final json = await ApiClient.deleteJson('/users/me/photo')
+        as Map<String, dynamic>;
+    return _remember(json);
+  }
+
+  _UserProfile _remember(Map<String, dynamic> json) {
+    gender = json['gender'] as String?;
+    _user = _UserProfile.fromJson(json);
+    return _user!;
   }
 }
 
@@ -2079,4 +2082,70 @@ String _initialsOf(String name) {
   final parts = name.trim().split(RegExp(r'\s+')).where((p) => p.isNotEmpty);
   if (parts.isEmpty) return '?';
   return parts.take(2).map((p) => p[0].toUpperCase()).join();
+}
+
+/// Asks for the current password before an email change. Owns its text
+/// controller, so it's only disposed after the dialog has fully closed.
+class _CurrentPasswordDialog extends StatefulWidget {
+  const _CurrentPasswordDialog();
+
+  @override
+  State<_CurrentPasswordDialog> createState() => _CurrentPasswordDialogState();
+}
+
+class _CurrentPasswordDialogState extends State<_CurrentPasswordDialog> {
+  final TextEditingController _controller = TextEditingController();
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      backgroundColor: _GrowyColors.background,
+      surfaceTintColor: _GrowyColors.background,
+      title: Text("Confirm it's you", style: _GrowyText.sectionTitle),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'Enter your current password to change your email.',
+            style: _GrowyText.body,
+          ),
+          const SizedBox(height: _GrowySpacing.md),
+          TextField(
+            controller: _controller,
+            obscureText: true,
+            autofocus: true,
+            style: _GrowyText.body,
+            decoration: _inputDecoration(hint: 'Current password'),
+            onSubmitted: (value) => Navigator.of(context).pop(value),
+          ),
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: Text(
+            'Cancel',
+            style: _GrowyText.body.copyWith(color: _GrowyColors.textSecondary),
+          ),
+        ),
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(_controller.text),
+          child: Text(
+            'Continue',
+            style: _GrowyText.body.copyWith(
+              color: _GrowyColors.primary,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
 }

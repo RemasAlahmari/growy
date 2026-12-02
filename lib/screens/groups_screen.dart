@@ -10,8 +10,10 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:share_plus/share_plus.dart';
 
 import '../core/motion/motion.dart';
+import '../services/api_client.dart';
 import '../theme/app_theme.dart';
 
+import '../models/group.dart';
 /// Groups tab. "Groups to join" (suggestions) sits at the top as a swipeable
 /// strip; "My Groups" follows below it.
 class GroupsScreen extends StatefulWidget {
@@ -24,8 +26,8 @@ class GroupsScreen extends StatefulWidget {
 class _GroupsScreenState extends State<GroupsScreen> {
   static const int _maxSuggestions = 5;
 
-  List<_Group>? _myGroups;
-  List<_Group> _discover = [];
+  List<Group>? _myGroups;
+  List<Group> _discover = [];
   final Set<String> _joining = {};
   bool _failed = false;
 
@@ -47,9 +49,11 @@ class _GroupsScreenState extends State<GroupsScreen> {
         _discover = results[1];
         _failed = false;
       });
-    } catch (_) {
+   } catch (e, st) {
+  debugPrint('Could not load groups: $e\n$st');
       if (mounted) setState(() => _failed = true);
     }
+    
   }
 
   void _toast(String message, {SnackBarAction? action}) {
@@ -58,7 +62,7 @@ class _GroupsScreenState extends State<GroupsScreen> {
     messenger.showSnackBar(SnackBar(content: Text(message), action: action));
   }
 
-  Future<void> _join(_Group group) async {
+  Future<void> _join(Group group) async {
     setState(() => _joining.add(group.id));
     try {
       final joined = await _groupsData.joinGroup(group.id);
@@ -76,7 +80,7 @@ class _GroupsScreenState extends State<GroupsScreen> {
     }
   }
 
-  Future<void> _dismiss(_Group group) async {
+  Future<void> _dismiss(Group group) async {
     final index = _discover.indexWhere((g) => g.id == group.id);
     if (index == -1) return;
     setState(() => _discover.removeAt(index));
@@ -100,7 +104,7 @@ class _GroupsScreenState extends State<GroupsScreen> {
     );
   }
 
-  Future<void> _openGroup(_Group group) async {
+  Future<void> _openGroup(Group group) async {
     final left = await Navigator.of(context).push<bool>(
       MaterialPageRoute(builder: (_) => _GroupDetailsScreen(group: group)),
     );
@@ -110,8 +114,94 @@ class _GroupsScreenState extends State<GroupsScreen> {
     }
   }
 
+  // One button, two choices: join with a code, or create a new group.
+  Future<void> _showGroupOptions() async {
+    final choice = await showModalBottomSheet<String>(
+      context: context,
+      backgroundColor: _GrowyColors.background,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(
+          top: Radius.circular(_GrowyRadius.card),
+        ),
+      ),
+      builder: (context) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(
+            _GrowySpacing.sm,
+            _GrowySpacing.xl,
+            _GrowySpacing.sm,
+            _GrowySpacing.md,
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: _GrowySpacing.lg,
+                ),
+                child: Text('Add a group', style: _GrowyText.sectionTitle),
+              ),
+              const SizedBox(height: _GrowySpacing.sm),
+              ListTile(
+                leading: _IconCircle(icon: Icons.vpn_key_outlined, size: 40),
+                title: Text('Join with a code', style: _GrowyText.cardTitle),
+                subtitle: Text(
+                  'A friend shared a group code with you',
+                  style: _GrowyText.caption,
+                ),
+                onTap: () => Navigator.of(context).pop('join'),
+              ),
+              ListTile(
+                leading: _IconCircle(
+                  icon: Icons.add_rounded,
+                  size: 40,
+                  foreground: _GrowyColors.secondaryDeep,
+                  background: _GrowyColors.secondaryTint,
+                ),
+                title: Text('Create a new group', style: _GrowyText.cardTitle),
+                subtitle: Text(
+                  'Start your own and invite friends',
+                  style: _GrowyText.caption,
+                ),
+                onTap: () => Navigator.of(context).pop('create'),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    if (!mounted) return;
+    if (choice == 'join') await _showJoinWithCode();
+    if (choice == 'create') await _showCreateGroup();
+  }
+
+  // Opens the "Create a group" card. On success the user is already a member,
+  // and a dialog shows the invite code to share.
+  Future<void> _showCreateGroup() async {
+    final created = await showModalBottomSheet<Group>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: _GrowyColors.background,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(
+          top: Radius.circular(_GrowyRadius.card),
+        ),
+      ),
+      builder: (_) => const _CreateGroupSheet(),
+    );
+    if (created == null || !mounted) return;
+    HapticFeedback.lightImpact();
+    setState(() => _myGroups = [...?_myGroups, created]);
+    await showDialog<void>(
+      context: context,
+      builder: (_) => _GroupCreatedDialog(group: created),
+    );
+    if (mounted) _load();
+  }
+
   Future<void> _showJoinWithCode() async {
-    final joined = await showModalBottomSheet<_Group>(
+    final joined = await showModalBottomSheet<Group>(
       context: context,
       isScrollControlled: true,
       backgroundColor: _GrowyColors.background,
@@ -156,10 +246,9 @@ class _GroupsScreenState extends State<GroupsScreen> {
                 children: [ 
                   const _BackToHome(),
                   Expanded(child: Text('Groups', style: _GrowyText.screenTitle)),
-                 
                   IconButton(
-                    tooltip: 'Join with a code',
-                    onPressed: _showJoinWithCode,
+                    tooltip: 'Join or create a group',
+                    onPressed: _showGroupOptions,
                     icon: Icon(
                       Icons.group_add_outlined,
                       color: _GrowyColors.primary,
@@ -204,8 +293,10 @@ class _GroupsScreenState extends State<GroupsScreen> {
                       icon: Icons.groups_outlined,
                       message: "You haven't joined a group yet",
                       detail: suggestions.isEmpty
-                          ? 'Ask a friend for their group code to join.'
-                          : 'Pick one above to start competing with friends.',
+                          ? 'Ask a friend for their group code, or start your own.'
+                          : 'Pick one above, or start your own group.',
+                      buttonLabel: 'Create a group',
+                      onPressed: _showCreateGroup,
                     ),
                   )
                 else
@@ -255,7 +346,7 @@ class _BackToHome extends StatelessWidget {
     );
   }
 }
-/// Bottom sheet: type a room code and join.
+/// Bottom sheet: type a group code and join.
 class _JoinWithCodeSheet extends StatefulWidget {
   const _JoinWithCodeSheet();
 
@@ -365,10 +456,343 @@ class _JoinWithCodeSheetState extends State<_JoinWithCodeSheet> {
   }
 }
 
+// ───────────────────────────────────────────────────── create a group
+
+/// Bottom sheet card: name, description, type and an optional monthly goal.
+/// Pops with the new group (the user is already a member of it).
+class _CreateGroupSheet extends StatefulWidget {
+  const _CreateGroupSheet();
+
+  @override
+  State<_CreateGroupSheet> createState() => _CreateGroupSheetState();
+}
+
+class _CreateGroupSheetState extends State<_CreateGroupSheet> {
+  final _name = TextEditingController();
+  final _description = TextEditingController();
+
+  /// "run", "book", "water" or "workout". Decides the icon, the category
+  /// (book = Study, the rest = Health) and which habits members see on Home.
+  String _type = 'run';
+
+  /// Monthly XP goal for the whole group; null = no goal.
+  int? _goal;
+
+  bool _busy = false;
+  String? _nameError;
+  String? _error;
+
+  static const List<(String, String)> _types = [
+    ('run', 'Walking'),
+    ('book', 'Reading'),
+    ('water', 'Water'),
+    ('workout', 'Workout'),
+  ];
+
+  static const List<int?> _goals = [null, 500, 1000, 2000];
+
+  @override
+  void dispose() {
+    _name.dispose();
+    _description.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submit() async {
+    final name = _name.text.trim();
+    if (name.length < 3) {
+      setState(() => _nameError = 'Use at least 3 characters.');
+      return;
+    }
+    setState(() {
+      _busy = true;
+      _nameError = null;
+      _error = null;
+    });
+    try {
+      final group = await _groupsData.createGroup(
+        name: name,
+        description: _description.text.trim(),
+        iconKey: _type,
+        goalTarget: _goal,
+      );
+      if (mounted) Navigator.of(context).pop(group);
+    } on _GroupNameTakenException {
+      if (mounted) {
+        setState(() => _nameError = 'A group with that name already exists.');
+      }
+    } catch (e) {
+      debugPrint('Could not create group: $e');
+      if (mounted) {
+        setState(() => _error = "Couldn't create the group. Try again.");
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Widget _label(String text) => Padding(
+        padding: const EdgeInsets.only(bottom: 6),
+        child: Text(
+          text,
+          style: _GrowyText.caption.copyWith(
+            color: _GrowyColors.textMain,
+            fontWeight: FontWeight.w500,
+          ),
+        ),
+      );
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: EdgeInsets.only(
+        bottom: MediaQuery.of(context).viewInsets.bottom,
+      ),
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(
+          _GrowySpacing.screen,
+          _GrowySpacing.xl,
+          _GrowySpacing.screen,
+          _GrowySpacing.xl,
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text('Create a group', style: _GrowyText.sectionTitle),
+            const SizedBox(height: _GrowySpacing.xs),
+            Text(
+              "You'll get an invite code to share with friends.",
+              style: _GrowyText.caption,
+            ),
+            const SizedBox(height: _GrowySpacing.lg),
+
+            _label('Group name'),
+            TextField(
+              controller: _name,
+              autofocus: true,
+              maxLength: 40,
+              textCapitalization: TextCapitalization.words,
+              textInputAction: TextInputAction.next,
+              style: _GrowyText.body,
+              onChanged: (_) {
+                if (_nameError != null) setState(() => _nameError = null);
+              },
+              decoration: _sheetInputDecoration(
+                hint: 'e.g. Night Readers',
+                errorText: _nameError,
+              ),
+            ),
+            const SizedBox(height: _GrowySpacing.sm),
+
+            _label('Description (optional)'),
+            TextField(
+              controller: _description,
+              maxLength: 200,
+              minLines: 2,
+              maxLines: 3,
+              textCapitalization: TextCapitalization.sentences,
+              style: _GrowyText.body,
+              decoration: _sheetInputDecoration(
+                hint: 'What is this group about?',
+              ),
+            ),
+            const SizedBox(height: _GrowySpacing.sm),
+
+            _label('What will members do?'),
+            Wrap(
+              spacing: _GrowySpacing.sm,
+              runSpacing: _GrowySpacing.sm,
+              children: [
+                for (final (key, label) in _types)
+                  _ChoicePill(
+                    label: label,
+                    icon: _GroupAvatar.iconFor(key),
+                    selected: _type == key,
+                    onTap: () => setState(() => _type = key),
+                  ),
+              ],
+            ),
+            const SizedBox(height: _GrowySpacing.xs),
+            Text(
+              "Members will see this group's habits on their Home page.",
+              style: _GrowyText.caption,
+            ),
+            const SizedBox(height: _GrowySpacing.lg),
+
+            _label('Monthly group goal'),
+            Wrap(
+              spacing: _GrowySpacing.sm,
+              runSpacing: _GrowySpacing.sm,
+              children: [
+                for (final goal in _goals)
+                  _ChoicePill(
+                    label: goal == null ? 'No goal' : '${_formatNumber(goal)} XP',
+                    selected: _goal == goal,
+                    onTap: () => setState(() => _goal = goal),
+                  ),
+              ],
+            ),
+
+            if (_error != null) ...[
+              const SizedBox(height: _GrowySpacing.md),
+              Text(
+                _error!,
+                textAlign: TextAlign.center,
+                style: _GrowyText.caption.copyWith(color: _GrowyColors.error),
+              ),
+            ],
+            const SizedBox(height: _GrowySpacing.xl),
+            _GrowyButton(
+              label: 'Create group',
+              icon: Icons.add_rounded,
+              isLoading: _busy,
+              onPressed: _submit,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Shown right after creating a group: the invite code with Copy and Share.
+class _GroupCreatedDialog extends StatelessWidget {
+  final Group group;
+  const _GroupCreatedDialog({required this.group});
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      backgroundColor: _GrowyColors.background,
+      surfaceTintColor: _GrowyColors.background,
+      contentPadding: const EdgeInsets.fromLTRB(
+        _GrowySpacing.xl,
+        _GrowySpacing.xl,
+        _GrowySpacing.xl,
+        0,
+      ),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Center(child: _GroupAvatar(group: group, size: 64)),
+          const SizedBox(height: _GrowySpacing.md),
+          Text(
+            '${group.name} is ready!',
+            textAlign: TextAlign.center,
+            style: _GrowyText.sectionTitle,
+          ),
+          const SizedBox(height: _GrowySpacing.xs),
+          Text(
+            'Share this code so friends can join with "Join with a code".',
+            textAlign: TextAlign.center,
+            style: _GrowyText.caption,
+          ),
+          const SizedBox(height: _GrowySpacing.lg),
+          if (group.inviteCode != null) _InviteCodeCard(group: group),
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: Text(
+            'Done',
+            style: _GrowyText.body.copyWith(
+              color: _GrowyColors.primary,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// Rounded selectable pill used for the group type and goal choices.
+class _ChoicePill extends StatelessWidget {
+  final String label;
+  final IconData? icon;
+  final bool selected;
+  final VoidCallback onTap;
+
+  const _ChoicePill({
+    required this.label,
+    required this.selected,
+    required this.onTap,
+    this.icon,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final color = selected ? _GrowyColors.primary : _GrowyColors.textMain;
+    final shape = StadiumBorder(
+      side: BorderSide(
+        color: selected ? _GrowyColors.primary : _GrowyColors.cardBorder,
+        width: selected ? 1.5 : 1,
+      ),
+    );
+    return Semantics(
+      button: true,
+      selected: selected,
+      child: Material(
+        color: selected ? _GrowyColors.primaryTint : _GrowyColors.background,
+        shape: shape,
+        child: InkWell(
+          customBorder: shape,
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (icon != null) ...[
+                  Icon(icon, size: 16, color: color),
+                  const SizedBox(width: 6),
+                ],
+                Text(
+                  label,
+                  style: _GrowyText.body.copyWith(
+                    fontSize: 13,
+                    color: color,
+                    fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Same input look as "Join with a code".
+InputDecoration _sheetInputDecoration({String? hint, String? errorText}) {
+  OutlineInputBorder border(Color color, [double width = 1]) =>
+      OutlineInputBorder(
+        borderRadius: BorderRadius.circular(_GrowyRadius.input),
+        borderSide: BorderSide(color: color, width: width),
+      );
+  return InputDecoration(
+    hintText: hint,
+    hintStyle: _GrowyText.body.copyWith(color: _GrowyColors.textSecondary),
+    errorText: errorText,
+    contentPadding: const EdgeInsets.symmetric(
+      horizontal: _GrowySpacing.lg,
+      vertical: 14,
+    ),
+    enabledBorder: border(_GrowyColors.inputBorder),
+    focusedBorder: border(_GrowyColors.primary, 1.5),
+    errorBorder: border(_GrowyColors.error),
+    focusedErrorBorder: border(_GrowyColors.error, 1.5),
+  );
+}
+
 /// One group: header, the user's standing, the group goal and the leaderboard.
 /// Pops with `true` if the user left the group.
 class _GroupDetailsScreen extends StatefulWidget {
-  final _Group group;
+  final Group group;
   const _GroupDetailsScreen({super.key, required this.group});
 
   @override
@@ -378,11 +802,11 @@ class _GroupDetailsScreen extends StatefulWidget {
 class _GroupDetailsScreenState extends State<_GroupDetailsScreen> {
   static const int _topCount = 10;
 
-  List<_LeaderboardEntry>? _entries;
+  List<LeaderboardEntry>? _entries;
   bool _failed = false;
   bool _leaving = false;
 
-  _Group get group => widget.group;
+  Group get group => widget.group;
 
   @override
   void initState() {
@@ -447,7 +871,7 @@ class _GroupDetailsScreenState extends State<_GroupDetailsScreen> {
   }
 
   /// "120 XP behind Sara (#1)" or "You're leading the group!"
-  String _standingLine(List<_LeaderboardEntry> entries) {
+  String _standingLine(List<LeaderboardEntry> entries) {
     if (group.userRank <= 1) return "You're leading the group!";
     final ahead = entries.where((e) => e.rank == group.userRank - 1);
     if (ahead.isEmpty) return 'Keep verifying habits to climb the board.';
@@ -633,7 +1057,7 @@ class _GroupDetailsScreenState extends State<_GroupDetailsScreen> {
 
   /// The user's own row gets one soft shimmer once the list has settled,
   /// so they can find themselves at a glance.
-  Widget _highlightIfMe(_LeaderboardEntry entry) {
+  Widget _highlightIfMe(LeaderboardEntry entry) {
     final row = _LeaderboardItem(entry: entry);
     if (!entry.isMe || GrowyMotion.reduced(context)) return row;
     return row.animate(delay: 900.ms).shimmer(
@@ -642,7 +1066,7 @@ class _GroupDetailsScreenState extends State<_GroupDetailsScreen> {
         );
   }
 
-  List<Widget> _leaderboard(List<_LeaderboardEntry> entries) {
+  List<Widget> _leaderboard(List<LeaderboardEntry> entries) {
     final top = entries.take(_topCount).toList();
     final me = entries.where((e) => e.isMe);
     final meOutsideTop = me.isNotEmpty && me.first.rank > _topCount;
@@ -692,7 +1116,7 @@ class _GroupDetailsScreenState extends State<_GroupDetailsScreen> {
 /// The full leaderboard, which doubles as the member list.
 class _GroupMembersScreen extends StatelessWidget {
   final String groupName;
-  final List<_LeaderboardEntry> entries;
+  final List<LeaderboardEntry> entries;
 
   const _GroupMembersScreen({
     super.key,
@@ -728,7 +1152,7 @@ class _GroupMembersScreen extends StatelessWidget {
 /// Circle with the group's category icon. Alternates green/pink tints
 /// so a list of groups doesn't look identical.
 class _GroupAvatar extends StatelessWidget {
-  final _Group group;
+  final Group group;
   final double size;
 
   const _GroupAvatar({super.key, required this.group, this.size = 48});
@@ -741,8 +1165,8 @@ class _GroupAvatar extends StatelessWidget {
         return Icons.menu_book_rounded;
       case 'water':
         return Icons.water_drop_rounded;
-      case 'mind':
-        return Icons.self_improvement_rounded;
+      case 'workout':
+        return Icons.fitness_center_rounded;
       default:
         return Icons.groups_rounded;
     }
@@ -763,7 +1187,7 @@ class _GroupAvatar extends StatelessWidget {
 /// A group the user belongs to. Rank and points are the visual focus.
 /// The whole card is tappable and opens Group Details.
 class _JoinedGroupCard extends StatelessWidget {
-  final _Group group;
+  final Group group;
   final VoidCallback onTap;
 
   const _JoinedGroupCard({super.key, required this.group, required this.onTap});
@@ -849,10 +1273,10 @@ class _JoinedGroupCard extends StatelessWidget {
 /// Horizontal strip of suggested groups ("Groups to join"). Used at the top
 /// of the Groups page and, through [GroupsToJoinStrip], on Home.
 class _DiscoverStrip extends StatelessWidget {
-  final List<_Group> groups;
+  final List<Group> groups;
   final Set<String> joining;
-  final void Function(_Group group) onJoin;
-  final void Function(_Group group)? onDismiss;
+  final void Function(Group group) onJoin;
+  final void Function(Group group)? onDismiss;
   final Duration baseDelay;
 
   const _DiscoverStrip({
@@ -918,7 +1342,7 @@ class _DiscoverStrip extends StatelessWidget {
 /// One suggested group in the strip: icon, name, two lines of description,
 /// "Join", and a menu with "Not interested".
 class _DiscoverStripCard extends StatelessWidget {
-  final _Group group;
+  final Group group;
   final bool isJoining;
   final VoidCallback onJoin;
   final VoidCallback? onDismiss;
@@ -1036,7 +1460,7 @@ class GroupsToJoinStrip extends StatefulWidget {
 }
 
 class _GroupsToJoinStripState extends State<GroupsToJoinStrip> {
-  List<_Group> _groups = [];
+  List<Group> _groups = [];
   final Set<String> _joining = {};
 
   @override
@@ -1054,7 +1478,7 @@ class _GroupsToJoinStripState extends State<GroupsToJoinStrip> {
     }
   }
 
-  Future<void> _join(_Group group) async {
+  Future<void> _join(Group group) async {
     final messenger = ScaffoldMessenger.of(context);
     setState(() => _joining.add(group.id));
     try {
@@ -1113,7 +1537,7 @@ class _GroupsToJoinStripState extends State<GroupsToJoinStrip> {
 /// The group's invite code, with Copy and Share, so members can bring
 /// friends in through "Join with a code".
 class _InviteCodeCard extends StatefulWidget {
-  final _Group group;
+  final Group group;
   const _InviteCodeCard({required this.group});
 
   @override
@@ -1207,7 +1631,7 @@ class _InviteCodeCardState extends State<_InviteCodeCard> {
 
 /// The group's shared goal with its progress bar and end date.
 class _GroupProgressCard extends StatelessWidget {
-  final _GroupGoal goal;
+  final GroupGoal goal;
   const _GroupProgressCard({super.key, required this.goal});
 
   @override
@@ -1248,7 +1672,7 @@ class _GroupProgressCard extends StatelessWidget {
 
 /// One leaderboard row. Ranks 1–3 get a medal; the user's own row is highlighted.
 class _LeaderboardItem extends StatelessWidget {
-  final _LeaderboardEntry entry;
+  final LeaderboardEntry entry;
   const _LeaderboardItem({super.key, required this.entry});
 
   Color? get _medalColor {
@@ -1816,7 +2240,7 @@ class _GroupGoal {
       );
 }
 
-/// A group (room). Used for both "My Groups" and "Discover Groups".
+/// A group. Used for both "My Groups" and "Discover Groups".
 class _Group {
   final String id;
   final String name;
@@ -1825,7 +2249,7 @@ class _Group {
   /// "Study" or "Health".
   final String category;
 
-  /// Picks the Material icon: "run", "book", "water", "mind".
+  /// Picks the Material icon: "run", "book", "water", "workout".
   final String iconKey;
 
   /// Code friends type in "Join with a code". Shown on the group page.
@@ -1877,11 +2301,11 @@ class _Group {
 
   factory _Group.fromJson(Map<String, dynamic> json) => _Group(
         id: json['id'].toString(),
-        name: json['room_name'] as String? ?? json['name'] as String,
+        name: json['group_name'] as String? ?? json['name'] as String,
         description: (json['description'] ?? '') as String,
         category: (json['category'] ?? '') as String,
         iconKey: (json['icon_key'] ?? '') as String,
-        inviteCode: json['room_code'] as String?,
+        inviteCode: json['group_code'] as String?,
         memberCount: (json['member_count'] ?? 0) as int,
         isJoined: (json['is_joined'] ?? false) as bool,
         userRank: (json['user_rank'] ?? 0) as int,
@@ -1920,233 +2344,103 @@ class _LeaderboardEntry {
       );
 }
 
-// ───────────────────────────────────────────────────────────── sample data
-// Sample groups so the page works before the backend is ready.
-// TODO(backend): replace each method with its endpoint (named in the comment).
+// ───────────────────────────────────────────────────────────── backend
+// Groups come from the backend (backend/groups.py). A member's points are the
+// XP they earned after joining; the goal counts this month's XP of all members.
 
 class _GroupCodeNotFoundException implements Exception {
   const _GroupCodeNotFoundException();
 }
 
+class _GroupNameTakenException implements Exception {
+  const _GroupNameTakenException();
+}
+
 class _GroupsData {
-  static const Duration _latency = Duration(milliseconds: 300);
-
-  final List<_Group> _mine = [];
-  final List<_Group> _discover = [];
-  final Map<String, _Group> _dismissed = {};
-  final Map<String, int> _dismissedIndex = {};
-
-  _GroupsData() {
-    final now = DateTime.now();
-    final monthEnd = DateTime(now.year, now.month + 1, 0);
-    _mine.addAll([
-      _Group(
-        id: 'g1',
-        name: '10K Steps Squad',
-        description:
-            'Walk, run or hike your way to 10,000 steps a day with friends who keep you honest.',
-        category: 'Health',
-        iconKey: 'run',
-        inviteCode: 'STEPS10',
-        memberCount: 24,
-        isJoined: true,
-        userRank: 2,
-        userPoints: 850,
-        goal: _GroupGoal(
-          title: 'Earn 10,000 XP together this month',
-          current: 6800,
-          target: 10000,
-          endDate: monthEnd,
-        ),
-      ),
-      _Group(
-        id: 'g2',
-        name: 'Study Together',
-        description:
-            'Daily reading and focused study sessions. Snap your desk, earn XP, climb the board.',
-        category: 'Study',
-        iconKey: 'book',
-        inviteCode: 'STUDY24',
-        memberCount: 18,
-        isJoined: true,
-        userRank: 5,
-        userPoints: 320,
-        goal: _GroupGoal(
-          title: 'Earn 9,000 XP as a group',
-          current: 4200,
-          target: 9000,
-          endDate: monthEnd,
-        ),
-      ),
-      const _Group(
-        id: 'g3',
-        name: 'Hydration Heroes',
-        description: 'Eight glasses a day, every day. Small habit, big difference.',
-        category: 'Health',
-        iconKey: 'water',
-        inviteCode: 'WATER8',
-        memberCount: 9,
-        isJoined: true,
-        userRank: 1,
-        userPoints: 410,
-      ),
-    ]);
-    _discover.addAll(const [
-      _Group(
-        id: 'g4',
-        name: 'Morning Runners',
-        description: 'Early runs before the heat. Share your route, keep your streak.',
-        category: 'Health',
-        iconKey: 'run',
-        inviteCode: 'GROWY1',
-        memberCount: 1200,
-        isJoined: false,
-      ),
-      _Group(
-        id: 'g5',
-        name: 'Exam Prep Circle',
-        description:
-            'Focused study sessions for midterms and finals. Quiet, steady, consistent.',
-        category: 'Study',
-        iconKey: 'book',
-        inviteCode: 'EXAM50',
-        memberCount: 850,
-        isJoined: false,
-      ),
-      _Group(
-        id: 'g6',
-        name: 'Mindful Mornings',
-        description:
-            'A calm start: stretch, breathe and eat a healthy breakfast before the day begins.',
-        category: 'Health',
-        iconKey: 'mind',
-        inviteCode: 'CALM30',
-        memberCount: 430,
-        isJoined: false,
-      ),
-      _Group(
-        id: 'g7',
-        name: 'Book Club Readers',
-        description: 'Twenty pages a day adds up to a book a month.',
-        category: 'Study',
-        iconKey: 'book',
-        inviteCode: 'READ20',
-        memberCount: 610,
-        isJoined: false,
-      ),
-    ]);
-  }
+  static List<Group> _groups(dynamic json) => (json as List<dynamic>)
+      .map((item) => Group.fromJson(item as Map<String, dynamic>))
+      .toList();
 
   /// GET /groups/mine
-  Future<List<_Group>> getMyGroups() async {
-    await Future.delayed(_latency);
-    return List.of(_mine);
-  }
+  Future<List<Group>> getMyGroups() async =>
+      _groups(await ApiClient.getJson('/groups/mine'));
 
   /// GET /groups/discover
-  Future<List<_Group>> getDiscoverGroups() async {
-    await Future.delayed(_latency);
-    return List.of(_discover);
+  Future<List<Group>> getDiscoverGroups() async =>
+      _groups(await ApiClient.getJson('/groups/discover'));
+
+  /// POST /groups: creates a group; the creator joins it automatically,
+  /// so the reply includes the invite code.
+  Future<Group> createGroup({
+    required String name,
+    required String description,
+    required String iconKey,
+    int? goalTarget,
+  }) async {
+    try {
+      final json = await ApiClient.postJson('/groups', {
+        'name': name,
+        'description': description,
+        'icon_key': iconKey,
+        if (goalTarget != null) 'goal_target': goalTarget,
+      });
+      return Group.fromJson(json as Map<String, dynamic>);
+    } on ApiException catch (e) {
+      if (e.statusCode == 409) throw const _GroupNameTakenException();
+      rethrow;
+    }
   }
 
   /// POST /groups/{id}/join
-  Future<_Group> joinGroup(String groupId) async {
-    await Future.delayed(_latency);
-    final index = _discover.indexWhere((g) => g.id == groupId);
-    if (index == -1) throw StateError('Group $groupId is not joinable');
-    final g = _discover.removeAt(index);
-    final joined = g.copyWith(
-      isJoined: true,
-      memberCount: g.memberCount + 1,
-      userRank: g.memberCount + 1,
-      userPoints: 0,
-    );
-    _mine.add(joined);
-    return joined;
+  Future<Group> joinGroup(String groupId) async {
+    final json = await ApiClient.postJson('/groups/$groupId/join');
+    return Group.fromJson(json as Map<String, dynamic>);
   }
 
-  /// POST /groups/join {room_code}
-  Future<_Group> joinGroupByCode(String code) async {
-    await Future.delayed(_latency);
-    final clean = code.trim().toUpperCase();
-    final match = _discover.where((g) => g.inviteCode == clean);
-    if (match.isEmpty) throw const _GroupCodeNotFoundException();
-    return joinGroup(match.first.id);
+  /// POST /groups/join {group_code}
+  Future<Group> joinGroupByCode(String code) async {
+    try {
+      final json = await ApiClient.postJson('/groups/join', {
+        'group_code': code.trim().toUpperCase(),
+      });
+      return Group.fromJson(json as Map<String, dynamic>);
+    } on ApiException catch (e) {
+      if (e.statusCode == 404) throw const _GroupCodeNotFoundException();
+      rethrow;
+    }
   }
 
-  /// POST /groups/{id}/dismiss
+  /// POST /groups/{id}/dismiss ("Not interested")
   Future<void> dismissGroup(String groupId) async {
-    final index = _discover.indexWhere((g) => g.id == groupId);
-    if (index == -1) return;
-    _dismissedIndex[groupId] = index;
-    _dismissed[groupId] = _discover.removeAt(index);
+    try {
+      await ApiClient.postJson('/groups/$groupId/dismiss');
+    } catch (e) {
+      // The card is already hidden; it may come back after a refresh.
+      debugPrint('Could not hide group $groupId: $e');
+    }
   }
 
+  /// DELETE /groups/{id}/dismiss ("Undo")
   Future<void> undoDismissGroup(String groupId) async {
-    final g = _dismissed.remove(groupId);
-    if (g == null) return;
-    final index =
-        (_dismissedIndex.remove(groupId) ?? 0).clamp(0, _discover.length).toInt();
-    _discover.insert(index, g);
+    try {
+      await ApiClient.deleteJson('/groups/$groupId/dismiss');
+    } catch (e) {
+      debugPrint('Could not undo hiding group $groupId: $e');
+    }
   }
 
   /// DELETE /groups/{id}/membership
   Future<void> leaveGroup(String groupId) async {
-    await Future.delayed(_latency);
-    final index = _mine.indexWhere((g) => g.id == groupId);
-    if (index == -1) return;
-    final g = _mine.removeAt(index);
-    _discover.add(g.copyWith(
-      isJoined: false,
-      memberCount: g.memberCount - 1,
-      userRank: 0,
-      userPoints: 0,
-    ));
+    await ApiClient.deleteJson('/groups/$groupId/membership');
   }
 
-  /// GET /groups/{id}/leaderboard
-  Future<List<_LeaderboardEntry>> getLeaderboard(String groupId) async {
-    await Future.delayed(_latency);
-    final group = _mine.firstWhere(
-      (g) => g.id == groupId,
-      orElse: () => throw StateError('Not a member of $groupId'),
-    );
-    const names = [
-      'Sara', 'Lama', 'Ahmed', 'Noura', 'Omar', 'Reem', 'Faisal', 'Huda',
-      'Khalid', 'Maha', 'Yousef', 'Dana', 'Ali', 'Joud', 'Hassan', 'Raghad',
-      'Turki', 'Shahad', 'Majed', 'Ghada', 'Nawaf', 'Rana', 'Saad', 'Lulu',
-      'Bader', 'Haya', 'Fahad', 'Asma', 'Waleed', 'Nouf', 'Ziyad', 'Afnan',
-      'Mishari', 'Razan', 'Talal', 'Abeer', 'Sultan', 'Wejdan', 'Nasser',
-    ];
-    const step = 60;
-    final others = (group.memberCount - 1).clamp(0, 39).toInt();
-    _LeaderboardEntry me(int rank) => _LeaderboardEntry(
-          rank: rank,
-          userId: 'me',
-          displayName: 'You',
-          points: group.userPoints,
-          isMe: true,
-        );
-    final entries = <_LeaderboardEntry>[];
-    var rank = 1;
-    var meAdded = false;
-    for (var i = 0; i < others; i++) {
-      if (!meAdded && rank == group.userRank) {
-        entries.add(me(rank++));
-        meAdded = true;
-      }
-      final points = group.userPoints + (group.userRank - rank) * step;
-      entries.add(_LeaderboardEntry(
-        rank: rank,
-        userId: 'member_${groupId}_$i',
-        displayName: names[i % names.length],
-        points: points < 0 ? 0 : points,
-        isMe: false,
-      ));
-      rank++;
-    }
-    if (!meAdded) entries.add(me(group.userRank));
-    return entries;
+  /// GET /groups/{id}/leaderboard (every member, ranked)
+  Future<List<LeaderboardEntry>> getLeaderboard(String groupId) async {
+    final list =
+        await ApiClient.getJson('/groups/$groupId/leaderboard') as List<dynamic>;
+    return list
+        .map((item) => LeaderboardEntry.fromJson(item as Map<String, dynamic>))
+        .toList();
   }
 }
 

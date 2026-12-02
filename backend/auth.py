@@ -3,7 +3,7 @@ import logging
 import os
 from pathlib import Path
 from typing import Optional
-
+import json
 import firebase_admin
 import google.auth.credentials
 from dotenv import load_dotenv
@@ -20,6 +20,24 @@ LOCAL_KEY_FILE = Path(__file__).parent / "firebase-service-account.json"
 
 # The app's Firebase project (public: it is also in lib/firebase_options.dart).
 DEFAULT_PROJECT_ID = "growy-4036d"
+
+
+# Errors Firebase raises when a login token is bad:
+# - InvalidIdTokenError: wrong signature, wrong project, malformed token.
+#   (ExpiredIdTokenError and RevokedIdTokenError are subclasses of it; they are
+#   listed anyway so the reader can see which cases are covered.)
+# - ValueError: the token is empty or not a string at all.
+INVALID_TOKEN_ERRORS = (
+    auth.InvalidIdTokenError,
+    auth.ExpiredIdTokenError,
+    auth.RevokedIdTokenError,
+    ValueError,
+)
+
+# Errors that can happen while setting up Firebase:
+# - ValueError: bad key JSON (json.JSONDecodeError is a ValueError) or a bad key file.
+# - OSError: the key file exists but can't be read.
+FIREBASE_SETUP_ERRORS = (ValueError, OSError)
 
 
 class _ProjectIdOnly(credentials.Base):
@@ -79,7 +97,10 @@ def login_check_mode() -> str:
     try:
         init_firebase()
         app = firebase_admin.get_app()
-    except Exception as e:
+
+=======
+    except FIREBASE_SETUP_ERRORS as e:
+
         logger.warning("Firebase is not set up: %s", e)
         return "error"
     if isinstance(app.credential, _ProjectIdOnly):
@@ -101,5 +122,7 @@ def verify_token(authorization: Optional[str] = Header(None)):
         # The server couldn't download Google's public certificates (no internet).
         logger.warning("Could not reach Google to check a login token")
         raise HTTPException(status_code=503, detail="The server can't check logins right now. Check its internet connection.")
-    except Exception:
+
+=======
+     except INVALID_TOKEN_ERRORS:
         raise HTTPException(status_code=401, detail="Invalid or expired token")

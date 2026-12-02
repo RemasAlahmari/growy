@@ -1,7 +1,7 @@
 import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
-
+import '../services/reminder_service.dart';
 import '../core/motion/growy_level_up_animation.dart';
 import '../core/motion/motion.dart';
 import 'add_habits_screen.dart';
@@ -115,6 +115,12 @@ class _HomeScreenState extends State<HomeScreen> {
       });
       _loadGender();
 
+       // Tonight's reminder: skipped if everything is done, otherwise it
+      // says how many habits are left.
+      ReminderService.updateTodayProgress(
+        remaining: _items.where((i) => !i.habit.completedToday).length,
+      );
+
       final newLevel = _level;
       if (oldLevel != null && newLevel > oldLevel) {
         _celebrateLevelUp(oldLevel, newLevel);
@@ -122,11 +128,19 @@ class _HomeScreenState extends State<HomeScreen> {
     } catch (e) {
       debugPrint('Could not load home data: $e');
       if (!mounted) return;
+      const message =
+          'Could not load your data. Check your connection and try again.';
+      final hadData = _profile != null;
       setState(() {
         _isLoading = false;
-        _error =
-        'Could not load your data. Check your connection and try again.';
+        _error = message;
       });
+      // Pull-to-refresh failed: keep showing the old data, explain in a snack bar.
+      if (hadData) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(message)),
+        );
+      }
     }
   }
 
@@ -143,7 +157,7 @@ class _HomeScreenState extends State<HomeScreen> {
     for (final entry in catalog) {
       final isPersonal = myHabitIds == null || myHabitIds.contains(entry.habit.id);
       final groupNames = groups
-          .where((g) => g.category == entry.category)
+          .where((g) => g.needs(entry))
           .map((g) => g.name)
           .toList();
       if (!isPersonal && groupNames.isEmpty) continue;
@@ -166,9 +180,9 @@ class _HomeScreenState extends State<HomeScreen> {
     if (changed == true && mounted) _loadHomeData();
   }
 
-  // Level went up. If the character changes (1→2, 2→3, 3→4), the avatar
-  // evolves first and the level-up card opens after. Otherwise (0→1) only
-  // the card opens.
+  // Level went up. Each level (1–4) has its own character, so the avatar
+  // evolves first (1→2, 2→3, 3→4) and the level-up card opens after.
+  // The card-only branch is a safety net in case the stage did not change.
   void _celebrateLevelUp(int fromLevel, int toLevel) {
     if (avatarStageForLevel(toLevel) > avatarStageForLevel(fromLevel)) {
       setState(() {
@@ -253,6 +267,14 @@ class _HomeScreenState extends State<HomeScreen> {
     _loadHomeData();
   }
 
+  // Back from Groups, Habits or Me: habits may have been verified, the gender
+  // or profile changed, so refresh what Home shows.
+  void _onBackFromTab() {
+    if (!mounted) return;
+    _loadHomeData();
+    _loadSavedAvatar();
+  }
+
   // Opens the customizer with the current look, gender and level, then
   // updates Home if the user pressed Save (pressing back returns null = no change).
   Future<void> _openCustomizer() async {
@@ -274,21 +296,22 @@ class _HomeScreenState extends State<HomeScreen> {
 
   // The level comes from the backend (current_level, 1–4).
   // These floors match the backend and are only used for the progress bar:
-  // 0–499 -> Level 1, 500–1499 -> 2, 1500–2999 -> 3, 3000+ -> 4 (max).
-  // Index 0 is unused.
-  static const List<int> _levelFloors = [0, 0, 500, 1500, 3000];
+  // 0–499 -> Level 1, 500–1499 -> 2, 1500–2999 -> 3, 3000+ -> 4 (max)
+  // _levelFloors[0] is where Level 1 starts, _levelFloors[1] Level 2, and so on.
+  static const List<int> _levelFloors = [0, 500, 1500, 3000];
+  static const int _minLevel = 1;
   static const int _maxLevel = 4;
 
   int get _level {
-    final level = _profile?.currentLevel ?? 0;
-    if (level < 0) return 0;
+    final level = _profile?.currentLevel ?? _minLevel;
+    if (level < _minLevel) return _minLevel;
     if (level > _maxLevel) return _maxLevel;
     return level;
   }
 
   bool get _isMaxLevel => _level >= _maxLevel;
-  int get _currentLevelFloor => _levelFloors[_level];
-  int? get _nextLevelFloor => _isMaxLevel ? null : _levelFloors[_level + 1];
+  int get _currentLevelFloor => _levelFloors[_level - 1];
+  int? get _nextLevelFloor => _isMaxLevel ? null : _levelFloors[_level];
   int get _xpIntoLevel {
     final xp = _totalXp - _currentLevelFloor;
     return xp < 0 ? 0 : xp;
@@ -322,7 +345,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 Expanded(child: _buildBody()),
                 // Reload when coming back from Groups/Habits/Me, in case the
                 // user joined or left a group or changed their habits.
-                _BottomNav(onReturn: _loadHomeData),
+                _BottomNav(onReturn: _onBackFromTab),
               ],
             ),
           ),
@@ -408,7 +431,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   ),
                 ),
                 Text(
-                  'Hello, ${_profile?.username ?? ''}!',
+                  'Hello, ${_profile?.displayName ?? ''}!',
                   style: GoogleFonts.fraunces(
                     fontSize: 24,
                     fontWeight: FontWeight.w700,
@@ -785,7 +808,7 @@ class _StatCard extends StatelessWidget {
 class _BottomNav extends StatelessWidget {
   const _BottomNav({required this.onReturn});
 
-  /// Called when the user comes back to Home from another tab.
+  /// Called when the user comes back from Groups, Habits or Me.
   final VoidCallback onReturn;
 
   Future<void> _open(BuildContext context, Widget page) async {

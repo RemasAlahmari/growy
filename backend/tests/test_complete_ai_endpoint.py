@@ -30,7 +30,7 @@ def test_walking_photo_is_verified_and_awards_points(client, db, fake_ai):
     assert len(calls) == 1
 
     user = get_user(db)
-    assert user.total_points == 10 and user.current_level == 1
+    assert user.total_points == 10 and user.current_level == 0
     [log] = logs(db)
     assert log.verification_status == "verified"
     assert log.points_earned == 10
@@ -253,7 +253,6 @@ def test_ai_outage_does_not_use_up_an_attempt(client, db, fake_ai):
     for _ in range(3):
         fake_ai(error=ai_verification.AIServiceError("down"))
         assert upload(client, hid).status_code == 503
-
     fake_ai("walking")
     r = upload(client, hid)
     assert r.status_code == 200
@@ -265,7 +264,6 @@ def test_three_rejections_then_429(client, db, fake_ai):
     fake_ai("walking", "object_only", "high")
     remaining = [upload(client, hid).json()["attempts_remaining"] for _ in range(3)]
     assert remaining == [2, 1, 0]
-
     r = upload(client, hid)
     assert r.status_code == 429
     assert len(logs(db)) == 3

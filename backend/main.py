@@ -1,5 +1,5 @@
-import logging
 import os
+import logging
 import re
 from contextlib import asynccontextmanager
 from datetime import date, datetime, timedelta, timezone
@@ -8,18 +8,21 @@ from typing import Optional
 from fastapi import FastAPI, Depends, HTTPException, UploadFile, File, Query
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import func, text, update
-from sqlalchemy.exc import IntegrityError
+
+from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlmodel import SQLModel, Session, select, Field
 
 import ai_verification
 import groups
 import photos
-from auth import verify_token, init_firebase, login_check_mode
+
+from auth import verify_token, init_firebase, login_check_mode, FIREBASE_SETUP_ERRORS
 from database import create_db_and_tables, database_kind, get_session, engine
 from deps import get_current_user
 from leveling import calculate_level, xp_progress
 from models import User, Habit, Avatar, HabitLog, today_ksa
-from seed_groups import ensure_rooms
+
+from seed_groups import ensure_groups
 from seed_habits import ensure_habits
 from streaks import count_streak, longest_streak
 
@@ -35,8 +38,13 @@ PROGRESS_DAYS = 7
 USERNAME_PATTERN = re.compile(r"^[a-zA-Z0-9_]{3,20}$")  # same rule as Edit Profile in the app
 GENDER_VALUES = {"male": "male", "boy": "male", "female": "female", "girl": "female"}
 
-# Category shown on the Habits history page ("Study" or "Health").
+# Category of each habit ("Study" or "Health"): shown on the Habits history page,
+# and used by the app to match habits to groups (a group's category).
 HABIT_CATEGORY = {"reading": "Study"}  # every other habit is "Health"
+
+
+def habit_category(habit_name: str) -> str:
+    return HABIT_CATEGORY.get(habit_name.strip().lower(), "Health")
 
 
 class AvatarUpdate(SQLModel):
@@ -74,12 +82,14 @@ async def lifespan(app: FastAPI):
         for line in ensure_habits(session):  # adds the 4 default habits if they are missing
             if line.startswith("Added"):
                 logger.info("Habit %s", line)
-        for line in ensure_rooms(session):  # adds the default groups if they are missing
+
+        for line in ensure_groups(session):  # adds the default groups if they are missing
             if line.startswith("Added"):
                 logger.info("Group %s", line)
     try:
         init_firebase()
-    except Exception:
+    except FIREBASE_SETUP_ERRORS:
+        # Bad key JSON / unreadable key file: explain what to check, then stop the server.
         logger.error(
             "Firebase login checks could not start. Check FIREBASE_PROJECT_ID in backend/.env, "
             "or the service-account key in FIREBASE_SERVICE_ACCOUNT / FIREBASE_CREDENTIALS if you set one."
@@ -261,7 +271,8 @@ def health_check(session: Session = Depends(get_session)):
     try:
         session.exec(text("SELECT 1"))
         database = "ok"
-    except Exception as e:
+    except SQLAlchemyError as e:
+        # e.g. OperationalError: Supabase is down or the connection string is wrong
         logger.warning("Health check: database unreachable: %s", e)
         database = "unreachable"
     return {
@@ -504,6 +515,9 @@ def get_today_habits(
             "name": habit.name,
             "points": habit.points,
             "ai_label": habit.ai_label,
+            # "Study" or "Health": same rule as the Habits history. The app uses it
+            # for "My habits" and to match habits to the user's groups.
+            "category": habit_category(habit.name),
             "completed_today": today in done_dates,
             "streak": count_streak(done_dates, today),
         })
@@ -543,7 +557,7 @@ def get_habit_logs(
             "id": log.id,
             "habit_id": habit.id,
             "habit_name": habit.name,
-            "category": HABIT_CATEGORY.get(habit.name.strip().lower(), "Health"),
+            "category": habit_category(habit.name),
             "completed_at": _iso_utc(log.completed_at),
             "points_earned": log.points_earned,
             # Relative address of the saved verification photo ("" for older logs).
