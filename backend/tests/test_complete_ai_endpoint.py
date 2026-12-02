@@ -21,7 +21,7 @@ def test_walking_photo_is_verified_and_awards_points(client, db, fake_ai):
     assert body["expected_activity"] == "walking"
     assert body["points_earned"] == 10
     assert body["total_points"] == 10
-    assert body["current_level"] == 0
+    assert body["current_level"] == 1
     assert body["leveled_up"] is False
     assert body["attempts_remaining"] == 3
     assert body["reason"] == "Feet walking on a sidewalk."
@@ -29,7 +29,7 @@ def test_walking_photo_is_verified_and_awards_points(client, db, fake_ai):
     assert len(calls) == 1
 
     user = get_user(db)
-    assert user.total_points == 10 and user.current_level == 0
+    assert user.total_points == 10 and user.current_level == 1
     [log] = logs(db)
     assert log.verification_status == "verified"
     assert log.points_earned == 10

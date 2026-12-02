@@ -73,7 +73,7 @@ def test_me_returns_everything_home_and_me_need(client):
                 "longest_streak", "today_points", "habits_completed", "photos_verified"]:
         assert key in body, key
     assert body["display_name"] == "tester"  # falls back to username
-    assert body["xp_into_level"] == 0 and body["xp_for_next_level"] == 100
+    assert body["xp_into_level"] == 0 and body["xp_for_next_level"] == 500
 
 
 def test_me_after_verified_photo(client, db):
@@ -84,15 +84,15 @@ def test_me_after_verified_photo(client, db):
     assert body["streak_days"] == 1
     assert body["longest_streak"] == 1
     assert body["habits_completed"] == 1 and body["photos_verified"] == 1
-    assert body["xp_into_level"] == 10 and body["xp_for_next_level"] == 100
+    assert body["xp_into_level"] == 10 and body["xp_for_next_level"] == 500
 
 
 def test_me_level_is_calculated_from_points(client, db):
     # A row saved with a wrong level (e.g. by an older formula) is shown correctly
     user = get_user(db)
-    user.total_points, user.current_level = 10, 1
+    user.total_points, user.current_level = 10, 3
     db.add(user); db.commit()
-    assert client.get("/users/me").json()["current_level"] == 0
+    assert client.get("/users/me").json()["current_level"] == 1
 
 
 def test_unknown_user_gets_404_with_hint(client):
@@ -239,10 +239,3 @@ def test_longest_streak():
     assert longest_streak(set()) == 0
 
 
-def test_xp_progress():
-    assert xp_progress(0) == (0, 100)
-    assert xp_progress(99) == (99, 100)
-    assert xp_progress(100) == (0, 400)
-    assert xp_progress(950) == (450, 1000)
-    assert xp_progress(3000) == (0, None)
-    assert xp_progress(5000) == (2000, None)

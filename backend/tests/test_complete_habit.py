@@ -32,7 +32,7 @@ def test_first_completion_succeeds_and_adds_points(client):
     assert data["verification_status"] == "verified"
     assert data["points_earned"] == 10
     assert data["total_points"] == 10
-    assert data["current_level"] == 0
+    assert data["current_level"] == 1
     assert data["leveled_up"] is False
 
 
@@ -76,15 +76,15 @@ def test_unknown_habit_returns_404(client):
     assert response.status_code == 404
 
 
-def test_reaching_100_points_levels_up(client, session):
+def test_reaching_500_points_levels_up(client, session):
     user = session.exec(select(User)).first()
-    user.total_points = 95
+    user.total_points = 495
     session.add(user)
     session.commit()
 
     response = upload_photo(client)
 
     data = response.json()
-    assert data["total_points"] == 105
-    assert data["current_level"] == 1
+    assert data["total_points"] == 505
+    assert data["current_level"] == 2
     assert data["leveled_up"] is True
