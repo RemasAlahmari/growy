@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../services/reminder_service.dart';
 import '../core/motion/growy_level_up_animation.dart';
@@ -14,6 +15,7 @@ import '../models/character_config.dart';
 import '../models/habit_summary.dart';
 import '../services/avatar_gender_store.dart';
 import '../services/avatar_service.dart';
+import '../services/api_client.dart';
 import '../services/home_service.dart';
 import '../services/my_habits_store.dart';
 import '../theme/app_theme.dart';
@@ -92,10 +94,13 @@ class _HomeScreenState extends State<HomeScreen> {
         _homeService.getMe(),
         _homeService.getHabitCatalog(),
         // Groups failing (e.g. older backend) shouldn't break Home.
-        _homeService.getMyGroups().catchError((Object e) {
-          debugPrint('Could not load groups: $e');
-          return <JoinedGroup>[];
-        }),
+        _homeService.getMyGroups().catchError(
+          (Object e) {
+            debugPrint('Could not load groups: $e');
+            return <JoinedGroup>[];
+          },
+          test: (e) => e is ApiException,
+        ),
         MyHabitsStore.load(),
       ]);
       if (!mounted) return;
@@ -125,22 +130,32 @@ class _HomeScreenState extends State<HomeScreen> {
       if (oldLevel != null && newLevel > oldLevel) {
         _celebrateLevelUp(oldLevel, newLevel);
       }
-    } catch (e) {
-      debugPrint('Could not load home data: $e');
-      if (!mounted) return;
-      const message =
-          'Could not load your data. Check your connection and try again.';
-      final hadData = _profile != null;
-      setState(() {
-        _isLoading = false;
-        _error = message;
-      });
-      // Pull-to-refresh failed: keep showing the old data, explain in a snack bar.
-      if (hadData) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(message)),
-        );
-      }
+    } on ApiException catch (e) {
+      // Backend or network problem (see ApiClient).
+      debugPrint('Could not load home data: ${e.statusCode} ${e.message}');
+      _showLoadError();
+    } on PlatformException catch (e) {
+      // The phone's storage (MyHabitsStore) could not be read.
+      debugPrint('Could not read saved habits: ${e.code}');
+      _showLoadError();
+    }
+  }
+
+  // First load failed: a full-page error with "Try again".
+  // Pull-to-refresh failed: keep showing the old data, explain in a snack bar.
+  void _showLoadError() {
+    if (!mounted) return;
+    const message =
+        'Could not load your data. Check your connection and try again.';
+    final hadData = _profile != null;
+    setState(() {
+      _isLoading = false;
+      _error = message;
+    });
+    if (hadData) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(message)),
+      );
     }
   }
 
@@ -245,8 +260,9 @@ class _HomeScreenState extends State<HomeScreen> {
       final saved = await _avatarService.getMyAvatar();
       if (!mounted) return;
       setState(() => _config = saved);
-    } catch (e) {
-      debugPrint('Could not load saved avatar: $e');
+    } on ApiException catch (e) {
+      // Keep the default look; Home still works.
+      debugPrint('Could not load saved avatar: ${e.message}');
     }
   }
 

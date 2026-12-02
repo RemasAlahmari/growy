@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
 import '../models/character_config.dart';
+import '../services/api_client.dart';
 import '../services/avatar_gender_store.dart';
 import '../services/avatar_service.dart';
 import '../theme/app_theme.dart';
@@ -139,8 +141,9 @@ class _AvatarCustomizerScreenState extends State<AvatarCustomizerScreen> {
       await AvatarGenderStore.save(_gender);
       try {
         await _avatarService.saveGender(_gender);
-      } catch (e) {
-        debugPrint('Could not save gender on the backend: $e');
+      } on ApiException catch (e) {
+        // Not fatal: the gender is already saved on this phone.
+        debugPrint('Could not save gender on the backend: ${e.message}');
       }
       if (!mounted) return;
       ScaffoldMessenger.of(context)
@@ -157,16 +160,23 @@ class _AvatarCustomizerScreenState extends State<AvatarCustomizerScreen> {
         // Opened from Home: close and send the new look back.
         Navigator.pop(context, _config);
       }
-    } catch (e) {
-      debugPrint('Avatar save failed: $e');
-      if (!mounted) return;
-      setState(() => _isSaving = false);
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Could not save avatar. Please try again.'),
-        ),
-      );
+    } on ApiException catch (e) {
+      // The backend refused or could not be reached.
+      debugPrint('Avatar save failed: ${e.statusCode} ${e.message}');
+      _showSaveError(e.message);
+    } on PlatformException catch (e) {
+      // The phone's storage could not save boy/girl.
+      debugPrint('Could not save gender on the phone: ${e.code}');
+      _showSaveError('Could not save avatar. Please try again.');
     }
+  }
+
+  void _showSaveError(String message) {
+    if (!mounted) return;
+    setState(() => _isSaving = false);
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(message)),
+    );
   }
 
   // The icon of a category tab: an SVG for clothes, a Material icon otherwise.

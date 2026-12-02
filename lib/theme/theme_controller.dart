@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:flutter/services.dart';
 
 /// Holds the user's appearance choice (System / Light / Dark) and saves it
 /// on the phone, so it survives restarts.
@@ -22,7 +23,7 @@ class ThemeController extends ValueNotifier<ThemeMode> {
         default:
           value = ThemeMode.system;
       }
-    } catch (e) {
+    }  on PlatformException catch (e) {
       debugPrint('Could not load theme setting: $e');
     }
   }
@@ -32,7 +33,7 @@ class ThemeController extends ValueNotifier<ThemeMode> {
     try {
       final prefs = await SharedPreferences.getInstance();
       await prefs.setString(_key, mode.name);
-    } catch (e) {
+    }  on PlatformException catch (e) {
       debugPrint('Could not save theme setting: $e');
     }
   }

@@ -5,6 +5,7 @@ import 'dart:typed_data';
 
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:image_picker/image_picker.dart';
 
@@ -53,8 +54,8 @@ class _MeScreenState extends State<MeScreen> {
           _failed = false;
         });
       }
-    } catch (e) {
-      debugPrint('Could not load profile: $e');
+    } on ApiException catch (e) {
+      debugPrint('Could not load profile: ${e.statusCode} ${e.message}');
       if (mounted) setState(() => _failed = true);
     }
     _loadAvatar();
@@ -71,8 +72,12 @@ class _MeScreenState extends State<MeScreen> {
         _avatarConfig = config;
         _avatarGender = gender;
       });
-    } catch (e) {
-      debugPrint('Could not load saved avatar: $e');
+    } on ApiException catch (e) {
+      // Keep the default look.
+      debugPrint('Could not load saved avatar: ${e.message}');
+    } on PlatformException catch (e) {
+      // The saved boy/girl could not be read from the phone.
+      debugPrint('Could not read saved gender: ${e.code}');
     }
   }
 
@@ -594,11 +599,16 @@ class _EditProfileScreenState extends State<_EditProfileScreen> {
       if (!mounted) return;
       setState(() => _usernameError = 'That username is taken');
       _formKey.currentState?.validate();
-    } catch (e) {
+    } on FirebaseAuthException catch (e) {
+      // Wrong current password, email already used, no connection...
       if (!mounted) return;
       messenger.showSnackBar(
         SnackBar(content: Text(_AccountService.messageFor(e))),
       );
+    } on ApiException catch (e) {
+      // The backend refused the profile change.
+      if (!mounted) return;
+      messenger.showSnackBar(SnackBar(content: Text(e.message)));
     } finally {
       if (mounted) setState(() => _saving = false);
     }
@@ -652,7 +662,7 @@ class _EditProfileScreenState extends State<_EditProfileScreen> {
       messenger.showSnackBar(
         SnackBar(content: Text('Password reset link sent to $email')),
       );
-    } catch (e) {
+    } on FirebaseAuthException catch (e) {
       messenger.showSnackBar(
         SnackBar(content: Text(_AccountService.messageFor(e))),
       );
@@ -983,14 +993,18 @@ Future<_UserProfile?> _pickProfilePhoto(
       const SnackBar(content: Text('Profile photo updated')),
     );
     return updated;
-  } catch (e) {
-    debugPrint('Profile photo failed: $e');
+  } on ApiException catch (e) {
+    // The backend refused the photo (too big, wrong type) or is unreachable.
+    debugPrint('Profile photo upload failed: ${e.statusCode} ${e.message}');
+    messenger.showSnackBar(SnackBar(content: Text(e.message)));
+    return null;
+  } on PlatformException catch (e) {
+    // Photo library permission denied.
+    debugPrint('Photo picker failed: ${e.code}');
     messenger.showSnackBar(
-      SnackBar(
+      const SnackBar(
         content: Text(
-          e is ApiException
-              ? e.message
-              : "Couldn't update your photo. Check that Growy can access your photos.",
+          "Couldn't open your photos. Check that Growy can access them.",
         ),
       ),
     );
