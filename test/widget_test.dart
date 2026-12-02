@@ -41,7 +41,7 @@ void main() {
     final profile = UserProfile.fromJson({'username': 'old'});
     expect(profile.gender, isNull);
     expect(profile.totalPoints, 0);
-    expect(profile.currentLevel, 0);
+    expect(profile.currentLevel, 1);
   });
 
   test('VerificationResult reads POST /habits/{id}/complete/ai', () {
