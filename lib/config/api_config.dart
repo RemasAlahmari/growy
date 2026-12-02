@@ -11,12 +11,15 @@ import 'package:flutter/foundation.dart';
 /// itself. Pass your PC's Wi-Fi address (or the deployed backend) when running:
 ///
 ///   flutter run --dart-define=API_BASE_URL=http://192.168.1.20:8000
-///   flutter run --dart-define=API_BASE_URL=https://growy-api.up.railway.app
+///
 class ApiConfig {
+  // Private constructor: used only through its static members
   ApiConfig._();
 
+  // Address given at build/run time (empty if none)
   static const String _fromBuild = String.fromEnvironment('API_BASE_URL');
 
+  // Pick the backend address for the current device
   static String get baseUrl {
     if (_fromBuild.isNotEmpty) {
       // Allow "http://host:8000/" with a trailing slash.

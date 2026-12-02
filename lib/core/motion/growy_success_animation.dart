@@ -1,3 +1,5 @@
+// growy_success_animation.dart: everyday reward (check + XP) and number count-up
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_animate/flutter_animate.dart';
@@ -37,6 +39,7 @@ class _GrowySuccessAnimationState extends State<GrowySuccessAnimation> {
   @override
   void initState() {
     super.initState();
+    // Small vibration once when it appears
     if (widget.haptic) HapticFeedback.lightImpact();
   }
 
@@ -45,6 +48,7 @@ class _GrowySuccessAnimationState extends State<GrowySuccessAnimation> {
     final color = widget.color ?? GrowyPalette.primary;
     final reduced = GrowyMotion.reduced(context);
 
+    // Green circle with a check mark
     Widget check = Container(
       width: widget.size,
       height: widget.size,
@@ -55,21 +59,24 @@ class _GrowySuccessAnimationState extends State<GrowySuccessAnimation> {
         size: widget.size * 0.6,
       ),
     );
+    // Pop the check in
     if (!reduced) {
       check = check
           .animate()
           .scale(
-            begin: const Offset(0.4, 0.4),
-            end: const Offset(1, 1),
-            duration: 300.ms,
-            curve: GrowyMotion.popCurve,
-          )
+        begin: const Offset(0.4, 0.4),
+        end: const Offset(1, 1),
+        duration: 300.ms,
+        curve: GrowyMotion.popCurve,
+      )
           .fadeIn(duration: 150.ms);
     }
 
+    // No XP given: show the check only
     final xp = widget.xp;
     if (xp == null) return check;
 
+    // '+XP' text that floats up and fades
     Widget label = Text(
       '+$xp XP',
       style: TextStyle(
@@ -118,6 +125,7 @@ class GrowyCountUp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (GrowyMotion.reduced(context)) return builder(value);
+    // Animate the number from the old value to the new value
     return TweenAnimationBuilder<double>(
       tween: Tween(begin: from.toDouble(), end: value.toDouble()),
       duration: GrowyMotion.count,

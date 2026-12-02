@@ -1,3 +1,5 @@
+// growy_background_blobs.dart: slowly moving soft circles behind the screens
+
 import 'package:flutter/material.dart';
 
 import '../../theme/app_theme.dart';
@@ -48,20 +50,23 @@ class _GrowyBackgroundBlobsState extends State<GrowyBackgroundBlobs>
     Duration(seconds: 8),
   ];
 
+  // One animation per circle, each with its own speed
   late final List<AnimationController> _controllers = [
     for (var i = 0; i < _cycles.length; i++)
       AnimationController(vsync: this, duration: _cycles[i])
-        // Start each circle at a different point of its cycle.
+      // Start each circle at a different point of its cycle.
         ..value = const [0.0, 0.5][i],
   ];
   late final List<Animation<double>> _curves = [
     for (final c in _controllers)
       CurvedAnimation(parent: c, curve: GrowyMotion.ambientCurve),
   ];
+  // Repaint when either animation moves (no widget rebuild)
   late final Listenable _repaint = Listenable.merge(_controllers);
   bool? _running;
 
   @override
+  // Start or stop moving depending on the reduce-motion setting
   void didChangeDependencies() {
     super.didChangeDependencies();
     final run = !GrowyMotion.reduced(context);
@@ -77,6 +82,7 @@ class _GrowyBackgroundBlobsState extends State<GrowyBackgroundBlobs>
   }
 
   @override
+  // Free the animations
   void dispose() {
     for (final c in _curves) {
       (c as CurvedAnimation).dispose();
@@ -89,6 +95,7 @@ class _GrowyBackgroundBlobsState extends State<GrowyBackgroundBlobs>
 
   @override
   Widget build(BuildContext context) {
+    // No taps, hidden from screen readers, repainted on its own
     return IgnorePointer(
       child: ExcludeSemantics(
         child: RepaintBoundary(
@@ -108,6 +115,7 @@ class _GrowyBackgroundBlobsState extends State<GrowyBackgroundBlobs>
   /// Same circles, sizes and positions as the original static design
   /// (auth_widgets.dart bottomCircles / Welcome), now drifting slowly.
   /// Each circle is placed by its centre, measured in px from a screen corner.
+  // Circle colours, sizes and positions for each page style
   static List<_Blob> _blobsFor(GrowyBlobPreset preset) {
     final dark = GrowyPalette.isDark;
     final green = GrowyPalette.primary;
@@ -116,25 +124,25 @@ class _GrowyBackgroundBlobsState extends State<GrowyBackgroundBlobs>
 
     switch (preset) {
       case GrowyBlobPreset.auth:
-        // Was: green 420 at left -200 / bottom -110, pink 420 at right -150 / bottom -150.
+      // Was: green 420 at left -200 / bottom -110, pink 420 at right -150 / bottom -150.
         return [
           _Blob(green, a, Alignment.bottomLeft, const Offset(10, -100), 420, 57, 28, 0.07),
           _Blob(peach, a, Alignment.bottomRight, const Offset(-60, -60), 420, -48, 22, 0.08),
         ];
       case GrowyBlobPreset.top:
-        // Was: pink 340 at left -140 / top -150, green 340 at right -120 / top -150.
+      // Was: pink 340 at left -140 / top -150, green 340 at right -120 / top -150.
         return [
           _Blob(peach, a, Alignment.topLeft, const Offset(30, 20), 340, 48, 22, 0.08),
           _Blob(green, a, Alignment.topRight, const Offset(-50, 20), 340, -57, 28, 0.07),
         ];
       case GrowyBlobPreset.home:
-        // Smaller, top-right, away from the habit list.
+      // Smaller, top-right, away from the habit list.
         return [
           _Blob(green, a * 0.7, Alignment.topRight, const Offset(-10, 10), 260, -44, 22, 0.07),
           _Blob(peach, a * 0.7, Alignment.topRight, const Offset(-150, -30), 200, 38, 19, 0.08),
         ];
       case GrowyBlobPreset.quiet:
-        // Same as auth, at half strength, for content-heavy pages.
+      // Same as auth, at half strength, for content-heavy pages.
         return [
           _Blob(green, a * 0.5, Alignment.bottomLeft, const Offset(10, -100), 420, 57, 28, 0.07),
           _Blob(peach, a * 0.5, Alignment.bottomRight, const Offset(-60, -60), 420, -48, 22, 0.08),
@@ -143,17 +151,18 @@ class _GrowyBackgroundBlobsState extends State<GrowyBackgroundBlobs>
   }
 }
 
+// Data for one circle
 class _Blob {
   const _Blob(
-    this.color,
-    this.opacity,
-    this.corner,
-    this.offset,
-    this.size,
-    this.driftX,
-    this.driftY,
-    this.scaleRange,
-  );
+      this.color,
+      this.opacity,
+      this.corner,
+      this.offset,
+      this.size,
+      this.driftX,
+      this.driftY,
+      this.scaleRange,
+      );
 
   final Color color;
   final double opacity;
@@ -175,6 +184,7 @@ class _Blob {
   final double scaleRange;
 }
 
+// Draws the circles on a canvas
 class _BlobPainter extends CustomPainter {
   _BlobPainter({
     required this.blobs,
@@ -186,6 +196,7 @@ class _BlobPainter extends CustomPainter {
   final List<Animation<double>> progress;
 
   @override
+  // Move and grow each circle based on its animation value
   void paint(Canvas canvas, Size size) {
     for (var i = 0; i < blobs.length; i++) {
       final b = blobs[i];
@@ -211,8 +222,9 @@ class _BlobPainter extends CustomPainter {
   }
 
   @override
+  // Full repaint only if the circles themselves changed (e.g. theme)
   bool shouldRepaint(_BlobPainter old) =>
       old.blobs.length != blobs.length ||
-      old.blobs.first.color != blobs.first.color ||
-      old.blobs.first.opacity != blobs.first.opacity;
+          old.blobs.first.color != blobs.first.color ||
+          old.blobs.first.opacity != blobs.first.opacity;
 }

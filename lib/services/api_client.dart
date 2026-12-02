@@ -1,3 +1,5 @@
+// api_client.dart: shared code for every request to the backend
+
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -29,6 +31,7 @@ class ApiException implements Exception {
 class ApiClient {
   ApiClient._();
 
+  // Maximum wait for the server
   static const Duration timeout = Duration(seconds: 15);
 
   /// `Authorization: Bearer <Firebase ID token>`, like every endpoint expects.
@@ -44,6 +47,7 @@ class ApiClient {
     };
   }
 
+  // Build the full URL from a path
   static Uri uri(String path, [Map<String, String>? query]) {
     final url = Uri.parse('${ApiConfig.baseUrl}$path');
     return (query == null || query.isEmpty)
@@ -51,15 +55,16 @@ class ApiClient {
         : url.replace(queryParameters: query);
   }
 
+  // Request helpers: GET / PUT / POST / DELETE
   static Future<dynamic> getJson(String path, {Map<String, String>? query}) {
     return _send(
-      () async => http.get(uri(path, query), headers: await authHeaders()),
+          () async => http.get(uri(path, query), headers: await authHeaders()),
     );
   }
 
   static Future<dynamic> putJson(String path, Map<String, dynamic> body) {
     return _send(
-      () async => http.put(
+          () async => http.put(
         uri(path),
         headers: await authHeaders(json: true),
         body: jsonEncode(body),
@@ -69,7 +74,7 @@ class ApiClient {
 
   static Future<dynamic> postJson(String path, [Map<String, dynamic>? body]) {
     return _send(
-      () async => http.post(
+          () async => http.post(
         uri(path),
         headers: await authHeaders(json: body != null),
         body: body == null ? null : jsonEncode(body),
@@ -79,16 +84,16 @@ class ApiClient {
 
   static Future<dynamic> deleteJson(String path) {
     return _send(
-      () async => http.delete(uri(path), headers: await authHeaders()),
+          () async => http.delete(uri(path), headers: await authHeaders()),
     );
   }
 
   /// Uploads one image as multipart form-data (field name "file").
   static Future<dynamic> uploadImage(
-    String path,
-    List<int> bytes, {
-    required String filename,
-  }) {
+      String path,
+      List<int> bytes, {
+        required String filename,
+      }) {
     final isPng = filename.toLowerCase().endsWith('.png');
     return _send(() async {
       final request = http.MultipartRequest('POST', uri(path))
@@ -125,7 +130,7 @@ class ApiClient {
       if (gender != null && gender.isNotEmpty) 'gender': gender,
     };
     final response = await _run(
-      () async =>
+          () async =>
           http.post(uri('/users/sync', query), headers: await authHeaders()),
     );
     return decode(response) as Map<String, dynamic>;
@@ -144,9 +149,10 @@ class ApiClient {
     return decode(response);
   }
 
+  // Run a request with a time limit; turn connection errors into ApiException
   static Future<http.Response> _run(
-    Future<http.Response> Function() request,
-  ) async {
+      Future<http.Response> Function() request,
+      ) async {
     try {
       return await request().timeout(timeout);
     } on ApiException {
@@ -159,7 +165,7 @@ class ApiClient {
             ? "The server at ${ApiConfig.baseUrl} didn't answer. Is the backend running?"
             : "The server didn't answer. Please try again.",
       );
-      } on SocketException catch (e) {
+    } on SocketException catch (e) {
       // No internet, or the server address can't be reached.
       throw _unreachable(e);
     } on http.ClientException catch (e) {
@@ -171,18 +177,20 @@ class ApiClient {
     }
   }
 
+  // Same "can't reach the server" error for all connection problems
   static ApiException _unreachable(Object e) {
     debugPrint('Backend unreachable (${ApiConfig.baseUrl}): $e');
     return ApiException(
-        ApiErrorKind.network,
-        kDebugMode
-            ? "Can't reach the server at ${ApiConfig.baseUrl}. "
-                  'Is the backend running?'
-            : "Can't reach the server. Check your connection and try again.",
-      );
-    }
-  
+      ApiErrorKind.network,
+      kDebugMode
+          ? "Can't reach the server at ${ApiConfig.baseUrl}. "
+          'Is the backend running?'
+          : "Can't reach the server. Check your connection and try again.",
+    );
+  }
 
+
+  // Backend says this user has no database row yet
   static bool _isMissingUser(http.Response r) =>
       r.statusCode == 404 && r.body.contains('User not found');
 
@@ -195,6 +203,7 @@ class ApiClient {
     throw errorFor(r);
   }
 
+  // Turn an error status code into a readable ApiException
   static ApiException errorFor(http.Response r) {
     final detail = _detail(r);
     final code = r.statusCode;
@@ -203,8 +212,8 @@ class ApiClient {
         ApiErrorKind.unauthorized,
         kDebugMode
             ? 'The server rejected your login (401). Log in again; if it keeps '
-                  'happening, check that FIREBASE_PROJECT_ID in backend/.env '
-                  'matches the app (growy-4036d).'
+            'happening, check that FIREBASE_PROJECT_ID in backend/.env '
+            'matches the app (growy-4036d).'
             : 'Your session expired. Please log in again.',
         statusCode: code,
       );
@@ -246,7 +255,7 @@ class ApiClient {
     try {
       final json = jsonDecode(r.body);
       if (json is Map && json['detail'] is String) return json['detail'] as String;
-       } on FormatException {
+    } on FormatException {
       // The error body was not JSON.
     }
     return null;

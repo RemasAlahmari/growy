@@ -29,6 +29,7 @@ class ReminderSettings {
   final int hour; // 0–23
   final int minute; // 0–59
 
+  // Copy with some values changed (the object itself never changes)
   ReminderSettings copyWith({bool? enabled, int? hour, int? minute}) {
     return ReminderSettings(
       enabled: enabled ?? this.enabled,
@@ -42,7 +43,7 @@ class ReminderService {
   ReminderService._();
 
   static final FlutterLocalNotificationsPlugin _plugin =
-      FlutterLocalNotificationsPlugin();
+  FlutterLocalNotificationsPlugin();
   static bool _initialized = false;
 
   /// Notification ids 1000–1013 are the next 14 days; 999 is the test.
@@ -57,6 +58,7 @@ class ReminderService {
   static const String _kCountDate = 'reminder_count_date';
   static const String _kRemaining = 'reminder_remaining';
 
+  // How the notification looks (Android channel + iOS)
   static const NotificationDetails _details = NotificationDetails(
     android: AndroidNotificationDetails(
       'growy_daily_reminder',
@@ -68,6 +70,7 @@ class ReminderService {
     iOS: DarwinNotificationDetails(),
   );
 
+  // Set up the notification plugin once
   static Future<void> _ensureInit() async {
     if (_initialized) return;
     tz_data.initializeTimeZones();
@@ -109,10 +112,10 @@ class ReminderService {
       final ios = _plugin.resolvePlatformSpecificImplementation<
           IOSFlutterLocalNotificationsPlugin>();
       return await ios?.requestPermissions(
-            alert: true,
-            badge: true,
-            sound: true,
-          ) ??
+        alert: true,
+        badge: true,
+        sound: true,
+      ) ??
           false;
     }
     return false;
@@ -148,6 +151,7 @@ class ReminderService {
     );
   }
 
+  // Today's date as text, e.g. "2026-12-2"
   static String _todayKey() {
     final now = DateTime.now();
     return '${now.year}-${now.month}-${now.day}';
@@ -158,24 +162,25 @@ class ReminderService {
   /// not done today, or null if Home hasn't reported it today.
   /// Only today's reminder shows the count; all habits done today -> null.
   static ({String title, String body})? reminderText(
-    int dayIndex,
-    int? remainingToday,
-  ) {
+      int dayIndex,
+      int? remainingToday,
+      ) {
     if (dayIndex == 0 && remainingToday != null) {
       if (remainingToday <= 0) return null; // all done today: no reminder
       final one = remainingToday == 1;
       return (
-        title: '🌱 $remainingToday ${one ? 'habit' : 'habits'} left today',
-        body: 'Snap a photo to verify ${one ? 'it' : 'them'} '
-            'and help your avatar grow.',
+      title: '🌱 $remainingToday ${one ? 'habit' : 'habits'} left today',
+      body: 'Snap a photo to verify ${one ? 'it' : 'them'} '
+          'and help your avatar grow.',
       );
     }
     return (
-      title: '🌱 Time for your habits',
-      body: "Verify today's habits to keep your streak going.",
+    title: '🌱 Time for your habits',
+    body: "Verify today's habits to keep your streak going.",
     );
   }
 
+  // Cancel the old reminders, then schedule the next 14 days again
   static Future<void> _reschedule() async {
     if (kIsWeb) return;
     try {
@@ -206,19 +211,23 @@ class ReminderService {
         if (text == null) continue; // all done today: no reminder
         await _schedule(_firstId + i, text.title, text.body, when);
       }
-    } catch (e) {
+    } on PlatformException catch (e) {
+      // The phone refused (notification plugin or saved settings failed)
       debugPrint('Could not schedule reminders: $e');
+    } on MissingPluginException catch (e) {
+      // No notification support here (e.g. unit tests, some desktops)
+      debugPrint('Reminders not available on this platform: $e');
     }
   }
 
   /// [when] is a normal phone-local time; it's converted to an exact
   /// moment in UTC, so no time-zone package for the phone is needed.
   static Future<void> _schedule(
-    int id,
-    String title,
-    String body,
-    DateTime when,
-  ) {
+      int id,
+      String title,
+      String body,
+      DateTime when,
+      ) {
     return _plugin.zonedSchedule(
       id,
       title,
@@ -229,7 +238,7 @@ class ReminderService {
       // "exact alarm" permission.
       androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
       uiLocalNotificationDateInterpretation:
-          UILocalNotificationDateInterpretation.absoluteTime,
+      UILocalNotificationDateInterpretation.absoluteTime,
     );
   }
 }

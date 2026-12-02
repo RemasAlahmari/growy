@@ -1,3 +1,5 @@
+// motion.dart: one import for all animation files
+
 /// One import for the whole Growy motion system:
 /// `import '../core/motion/motion.dart';`
 library;

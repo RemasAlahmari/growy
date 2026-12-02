@@ -1,13 +1,18 @@
+// main.dart: app entry point (startup, theme, first screen)
+
+// Libraries
 import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 
+// Auto-generated Firebase settings + our own files
 import 'firebase_options.dart';
 import 'screens/home_screen.dart';
 import 'screens/welcome_screen.dart';
 import 'theme/app_theme.dart';
 import 'theme/theme_controller.dart';
 
+// Startup: prepare Firebase and the saved theme, then run the app
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
@@ -15,6 +20,7 @@ void main() async {
   runApp(const GrowyApp());
 }
 
+// Root widget: holds the app settings and light/dark theme
 class GrowyApp extends StatefulWidget {
   const GrowyApp({super.key});
 
@@ -23,6 +29,7 @@ class GrowyApp extends StatefulWidget {
 }
 
 class _GrowyAppState extends State<GrowyApp> with WidgetsBindingObserver {
+  // Start listening for theme changes
   @override
   void initState() {
     super.initState();
@@ -31,6 +38,7 @@ class _GrowyAppState extends State<GrowyApp> with WidgetsBindingObserver {
     GrowyPalette.isDark = _shouldBeDark();
   }
 
+  // Stop listening when closed
   @override
   void dispose() {
     themeController.removeListener(_applyTheme);
@@ -42,6 +50,7 @@ class _GrowyAppState extends State<GrowyApp> with WidgetsBindingObserver {
   @override
   void didChangePlatformBrightness() => _applyTheme();
 
+  // Decide light or dark
   bool _shouldBeDark() {
     switch (themeController.value) {
       case ThemeMode.dark:
@@ -71,6 +80,7 @@ class _GrowyAppState extends State<GrowyApp> with WidgetsBindingObserver {
     (context as Element).visitChildren(rebuild);
   }
 
+  // App setup: title, themes, first screen
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
@@ -99,6 +109,7 @@ class _StartScreenState extends State<_StartScreen> {
   // The first value tells us whether a saved login was restored.
   final Future<User?> _savedLogin = FirebaseAuth.instance.authStateChanges().first;
 
+  // Loading while checking, then Home or Welcome
   @override
   Widget build(BuildContext context) {
     return FutureBuilder<User?>(

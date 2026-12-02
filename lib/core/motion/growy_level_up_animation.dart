@@ -1,3 +1,5 @@
+// growy_level_up_animation.dart: level-up celebration popup with confetti
+
 import 'dart:math' as math;
 
 import 'package:confetti/confetti.dart';
@@ -17,12 +19,13 @@ import 'growy_motion.dart';
 /// await showGrowyLevelUp(context, level: 3);
 /// ```
 Future<void> showGrowyLevelUp(
-  BuildContext context, {
-  required int level,
-  String? title,
-  String? message,
-  Widget? avatar,
-}) {
+    BuildContext context, {
+      required int level,
+      String? title,
+      String? message,
+      Widget? avatar,
+    }) {
+  // Vibrate, then show the popup over the current screen
   HapticFeedback.mediumImpact();
   return showGeneralDialog<void>(
     context: context,
@@ -67,6 +70,7 @@ class GrowyLevelUpAnimation extends StatefulWidget {
 }
 
 class _GrowyLevelUpAnimationState extends State<GrowyLevelUpAnimation> {
+  // Controls the confetti burst
   final ConfettiController _confetti = ConfettiController(
     duration: const Duration(milliseconds: 400),
   );
@@ -82,12 +86,14 @@ class _GrowyLevelUpAnimationState extends State<GrowyLevelUpAnimation> {
   }
 
   @override
+  // Free the confetti controller
   void dispose() {
     _confetti.dispose();
     super.dispose();
   }
 
   /// A small leaf shape for the confetti.
+  // Leaf shape drawn with two curves
   static Path _leaf(Size size) {
     final w = size.width, h = size.height;
     return Path()
@@ -102,6 +108,7 @@ class _GrowyLevelUpAnimationState extends State<GrowyLevelUpAnimation> {
     final reduced = GrowyMotion.reduced(context);
     final green = GrowyPalette.primary;
 
+    // Soft green glow behind the avatar
     Widget glow = Container(
       width: 140,
       height: 140,
@@ -112,9 +119,11 @@ class _GrowyLevelUpAnimationState extends State<GrowyLevelUpAnimation> {
         ),
       ),
     );
+    // The avatar, or a star icon if none is given
     Widget art =
         widget.avatar ??
-        Icon(Icons.auto_awesome_rounded, color: green, size: 56);
+            Icon(Icons.auto_awesome_rounded, color: green, size: 56);
+    // 'Level N' text
     Widget levelText = Text(
       'Level ${widget.level}',
       style: GoogleFonts.fraunces(
@@ -124,6 +133,7 @@ class _GrowyLevelUpAnimationState extends State<GrowyLevelUpAnimation> {
       ),
     );
 
+    // Animate glow, avatar and level number (skipped if reduce motion is on)
     if (!reduced) {
       glow = glow
           .animate(delay: 200.ms)
@@ -134,34 +144,35 @@ class _GrowyLevelUpAnimationState extends State<GrowyLevelUpAnimation> {
       art = art
           .animate(delay: 200.ms)
           .scale(
-            begin: const Offset(1, 1),
-            end: const Offset(1.06, 1.06),
-            duration: 300.ms,
-            curve: Curves.easeOut,
-          )
+        begin: const Offset(1, 1),
+        end: const Offset(1.06, 1.06),
+        duration: 300.ms,
+        curve: Curves.easeOut,
+      )
           .then()
           .scale(
-            begin: const Offset(1, 1),
-            end: const Offset(1 / 1.06, 1 / 1.06),
-            duration: 300.ms,
-          );
+        begin: const Offset(1, 1),
+        end: const Offset(1 / 1.06, 1 / 1.06),
+        duration: 300.ms,
+      );
       levelText = levelText
           .animate(delay: 400.ms)
           .fadeIn(duration: 200.ms)
           .scale(
-            begin: const Offset(0.8, 0.8),
-            end: const Offset(1.2, 1.2),
-            duration: 250.ms,
-            curve: GrowyMotion.popCurve,
-          )
+        begin: const Offset(0.8, 0.8),
+        end: const Offset(1.2, 1.2),
+        duration: 250.ms,
+        curve: GrowyMotion.popCurve,
+      )
           .then()
           .scale(
-            begin: const Offset(1, 1),
-            end: const Offset(1 / 1.2, 1 / 1.2),
-            duration: 200.ms,
-          );
+        begin: const Offset(1, 1),
+        end: const Offset(1 / 1.2, 1 / 1.2),
+        duration: 200.ms,
+      );
     }
 
+    // The popup card: glow + avatar, title, level, message, button
     final card = Material(
       color: GrowyPalette.surfaceRaised,
       borderRadius: BorderRadius.circular(24),
@@ -209,6 +220,7 @@ class _GrowyLevelUpAnimationState extends State<GrowyLevelUpAnimation> {
       ),
     );
 
+    // Card in the middle, confetti falling from the top
     return SafeArea(
       child: Stack(
         alignment: Alignment.center,
@@ -220,14 +232,14 @@ class _GrowyLevelUpAnimationState extends State<GrowyLevelUpAnimation> {
               child: reduced
                   ? card
                   : card
-                        .animate()
-                        .fadeIn(duration: 250.ms)
-                        .scale(
-                          begin: const Offset(0.94, 0.94),
-                          end: const Offset(1, 1),
-                          duration: 300.ms,
-                          curve: GrowyMotion.enterCurve,
-                        ),
+                  .animate()
+                  .fadeIn(duration: 250.ms)
+                  .scale(
+                begin: const Offset(0.94, 0.94),
+                end: const Offset(1, 1),
+                duration: 300.ms,
+                curve: GrowyMotion.enterCurve,
+              ),
             ),
           ),
           Align(

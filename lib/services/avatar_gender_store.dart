@@ -1,3 +1,5 @@
+// avatar_gender_store.dart: remembers boy/girl avatar on this phone
+
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -9,6 +11,7 @@ import '../utils/avatar_stage.dart';
 /// character shows instantly. The backend keeps a copy too (GET /users/me
 /// returns "gender"), which is used on a phone that has nothing saved yet.
 class AvatarGenderStore {
+  // Storage key, separate for each logged-in user
   static String get _key {
     final uid = FirebaseAuth.instance.currentUser?.uid ?? 'guest';
     return 'avatar_gender_$uid';

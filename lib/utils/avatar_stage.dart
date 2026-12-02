@@ -1,3 +1,5 @@
+// avatar_stage.dart: which avatar picture to show for a gender and level
+
 /// Which avatar SVG to show for a gender + backend level.
 ///
 /// The backend has 4 levels (1–4, see home_screen.dart: 0 / 500 / 1500 /
@@ -11,6 +13,7 @@
 ///        assets/character/boy_character_lvl1.svg  … boy_character_lvl4.svg
 /// All are 520 × 820, feet at y = 800, body centre at x = 260.
 
+// Boy or girl avatar
 enum AvatarGender { girl, boy }
 
 /// Size of every avatar SVG frame.

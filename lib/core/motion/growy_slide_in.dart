@@ -1,3 +1,5 @@
+// growy_slide_in.dart: list items fade and slide in one after another
+
 import 'package:flutter/material.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 
@@ -33,25 +35,28 @@ class GrowySlideIn extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // Reduce motion on: a short fade only
     if (GrowyMotion.reduced(context)) {
       return child.animate().fadeIn(duration: GrowyMotion.reducedFade);
     }
+    // Each item waits a little longer than the one before
     final delay = baseDelay + GrowyMotion.staggerDelay(index);
     final faded = child
         .animate(delay: delay)
         .fadeIn(duration: GrowyMotion.stagger, curve: GrowyMotion.enterCurve);
+    // Vertical: rise up | Horizontal: slide in from the right
     return axis == Axis.vertical
         ? faded.moveY(
-            begin: GrowyMotion.enterOffset,
-            end: 0,
-            duration: GrowyMotion.stagger,
-            curve: GrowyMotion.enterCurve,
-          )
+      begin: GrowyMotion.enterOffset,
+      end: 0,
+      duration: GrowyMotion.stagger,
+      curve: GrowyMotion.enterCurve,
+    )
         : faded.moveX(
-            begin: 24,
-            end: 0,
-            duration: GrowyMotion.stagger,
-            curve: GrowyMotion.enterCurve,
-          );
+      begin: 24,
+      end: 0,
+      duration: GrowyMotion.stagger,
+      curve: GrowyMotion.enterCurve,
+    );
   }
 }

@@ -1,3 +1,5 @@
+// my_habits_store.dart: remembers the user's chosen habits on this phone
+
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -11,6 +13,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 class MyHabitsStore {
   MyHabitsStore._();
 
+  // Storage key, separate for each logged-in user
   static String _key() {
     final uid = FirebaseAuth.instance.currentUser?.uid ?? 'guest';
     return 'my_habit_ids_$uid';
@@ -22,6 +25,7 @@ class MyHabitsStore {
     return prefs.getStringList(_key())?.toSet();
   }
 
+  // Save the chosen habit ids
   static Future<void> save(Set<String> habitIds) async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setStringList(_key(), habitIds.toList());
