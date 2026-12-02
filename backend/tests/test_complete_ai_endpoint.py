@@ -30,7 +30,7 @@ def test_walking_photo_is_verified_and_awards_points(client, db, fake_ai):
     assert len(calls) == 1
 
     user = get_user(db)
-    assert user.total_points == 10 and user.current_level == 0
+    assert user.total_points == 10 and user.current_level == 1
     [log] = logs(db)
     assert log.verification_status == "verified"
     assert log.points_earned == 10

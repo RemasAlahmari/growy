@@ -11,7 +11,7 @@ class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
 
   @override
-  State<LoginScreen> createState() => _LoginScreenState();
+  State<LoginScreen> createState() => _LoginScreenState();// a login object with a method to save the state that has the conrollers and what the user did
 }
 
 class _LoginScreenState extends State<LoginScreen> {
@@ -29,7 +29,7 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 
   void _handleLogin() async {
-    final email = _emailController.text.trim();
+    final email = _emailController.text.trim();// to remove spaces
     final password = _passwordController.text;
 
     if (email.isEmpty || password.isEmpty) {
@@ -41,13 +41,13 @@ class _LoginScreenState extends State<LoginScreen> {
 
     setState(() => _isLoading = true);
 
-    final error = await _authService.logIn(email: email, password: password);
-
-    setState(() => _isLoading = false);
+    final error = await _authService.logIn(email: email, password: password); // wait for the firebase, null if it sucess
 
     if (!mounted) return;
 
-    if (error != null) {
+    setState(() => _isLoading = false);
+
+    if (error != null) { // if there is an error
       ScaffoldMessenger.of(context)
           .showSnackBar(SnackBar(content: Text(error)));
       return;
@@ -56,20 +56,19 @@ class _LoginScreenState extends State<LoginScreen> {
     ScaffoldMessenger.of(context)
         .showSnackBar(SnackBar(content: Text('Logged in as $email')));
 
-    Navigator.pushReplacement(
+    Navigator.pushReplacement(// to home screen and can not return to login
       context,
       MaterialPageRoute(builder: (_) => const HomeScreen()),
     );
   }
 
-  // "Forgot password?": opens a small box with the email (pre-filled from the
-  // Email field). Firebase then emails a link to set a new password.
+  // "Forgot password?":  
   Future<void> _openForgotPassword() async {
-    final sent = await showDialog<bool>(
+    final sent = await showDialog<bool>( //opens a small box with the email (pre-filled from the Email field).
       context: context,
       builder: (_) => _ForgotPasswordDialog(
         initialEmail: _emailController.text.trim(),
-        authService: _authService,
+        authService: _authService,//Firebase then emails a link to set a new password.
       ),
     );
     if (sent != true || !mounted) return;
@@ -94,13 +93,13 @@ class _LoginScreenState extends State<LoginScreen> {
             child: Column(
               children: [
                 Expanded(
-                  child: SingleChildScrollView(
+                  child: SingleChildScrollView( // take the whole screen and can withdraw if a keyboard showed
                     padding: const EdgeInsets.symmetric(horizontal: 24),
                     child: Column(
                       children: [
                         const SizedBox(height: 48),
                         GrowySlideIn(
-                          index: 0,
+                          index: 0, // the order of the sliding elements
                           child: const GrowyLogo(width: 93, height: 85),
                         ),
                         GrowySlideIn(
@@ -142,7 +141,7 @@ class _LoginScreenState extends State<LoginScreen> {
                           index: 4,
                           child: GrowyPrimaryButton(
                             label: 'Login',
-                            onPressed: _handleLogin,
+                            onPressed: _isLoading ? null : _handleLogin,
                           ),
                         ),
                         const SizedBox(height: 8),
@@ -181,7 +180,7 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 }
 
-/// The "Reset password" box. Closes with true when the email was sent.
+/// Closes with true when the email was sent.
 class _ForgotPasswordDialog extends StatefulWidget {
   const _ForgotPasswordDialog({
     required this.initialEmail,

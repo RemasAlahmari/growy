@@ -46,9 +46,7 @@ class AuthService {
       // password) or logging in later will finish the setup.
       return 'Your account was created, but the Growy server could not be '
           'reached: ${e.message}';
-    } catch (e) {
-      return e.toString();
-    }
+    } 
   }
 
   Future<String?> logIn({
@@ -62,15 +60,13 @@ class AuthService {
       );
     } on FirebaseAuthException catch (e) {
       return e.message ?? 'Login failed';
-    } catch (e) {
-      return e.toString();
-    }
+    } 
 
     // Make sure this account has a row in the Growy database, so Home can load.
     // Not blocking: if the server is down, Home shows the error and a retry button.
     try {
       await ApiClient.syncUser();
-    } catch (e) {
+    } on ApiException catch (e) {
       debugPrint('Could not sync user after login: $e');
     }
     return null;
@@ -97,9 +93,6 @@ class AuthService {
         default:
           return e.message ?? 'Could not send the reset email. Please try again.';
       }
-    } catch (e) {
-      debugPrint('Password reset failed: $e');
-      return 'Could not send the reset email. Please try again.';
-    }
+    } 
   }
 }

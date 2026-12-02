@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import '../services/home_service.dart';
+import '../services/api_client.dart';
 import '../services/my_habits_store.dart';
 import '../theme/app_theme.dart';
 
@@ -38,10 +40,14 @@ class _AddHabitScreenState extends State<AddHabitScreen> {
     setState(() => _failed = false);
     try {
       final catalog = await _service.getHabitCatalog();
-      final groups = await _service.getMyGroups().catchError((Object e) {
-        debugPrint('Could not load groups: $e');
-        return <JoinedGroup>[];
-      });
+      // Groups failing shouldn't stop the user from picking habits.
+      final groups = await _service.getMyGroups().catchError(
+        (Object e) {
+          debugPrint('Could not load groups: $e');
+          return <JoinedGroup>[];
+        },
+        test: (e) => e is ApiException,
+      );
       final saved = await MyHabitsStore.load();
       final allIds = catalog.map((e) => e.habit.id).toSet();
       final selected = saved == null ? allIds : saved.intersection(allIds);
@@ -53,8 +59,13 @@ class _AddHabitScreenState extends State<AddHabitScreen> {
         _initial = {...selected};
         _neverSaved = saved == null;
       });
-    } catch (e) {
-      debugPrint('Could not load habits: $e');
+    } on ApiException catch (e) {
+      // Backend or network problem (see ApiClient).
+      debugPrint('Could not load habits: ${e.statusCode} ${e.message}');
+      if (mounted) setState(() => _failed = true);
+    } on PlatformException catch (e) {
+      // The phone's storage (MyHabitsStore) could not be read.
+      debugPrint('Could not read saved habits: ${e.code} ${e.message}');
       if (mounted) setState(() => _failed = true);
     }
   }
@@ -72,9 +83,19 @@ class _AddHabitScreenState extends State<AddHabitScreen> {
 
   Future<void> _save() async {
     setState(() => _saving = true);
-    await MyHabitsStore.save(_selected);
-    if (!mounted) return;
-    Navigator.pop(context, true);
+    try {
+      await MyHabitsStore.save(_selected);
+      if (!mounted) return;
+      Navigator.pop(context, true);
+    } on PlatformException catch (e) {
+      // The phone's storage could not be written.
+      debugPrint('Could not save my habits: ${e.code} ${e.message}');
+      if (!mounted) return;
+      setState(() => _saving = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text("Couldn't save your habits. Try again.")),
+      );
+    }
   }
 
   List<String> _groupsNeeding(HabitEntry entry) => _groups

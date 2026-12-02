@@ -1,6 +1,8 @@
 import 'dart:typed_data';
 
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:image_picker/image_picker.dart';
@@ -70,8 +72,9 @@ class _VerifyHabitScreenState extends State<VerifyHabitScreen> {
         _result = null;
         _error = null;
       });
-    } catch (e) {
-      debugPrint('Image pick failed: $e');
+    } on PlatformException catch (e) {
+      // Camera permission denied, or no camera on this device.
+      debugPrint('Image pick failed: ${e.code} ${e.message}');
       if (!mounted) return;
       setState(
             () => _error =
@@ -109,8 +112,14 @@ class _VerifyHabitScreenState extends State<VerifyHabitScreen> {
         _error = e.message;
         _outOfAttempts = e.outOfAttempts;
       });
-    } catch (e) {
-      debugPrint('Verification failed: $e');
+    } on FirebaseAuthException catch (e) {
+      // The login token could not be refreshed.
+      debugPrint('Verification failed (login): ${e.code}');
+      if (!mounted) return;
+      setState(() => _error = 'Your session expired. Please log in again.');
+    } on FormatException catch (e) {
+      // The server answered, but not with the JSON we expect.
+      debugPrint('Verification failed (bad response): ${e.message}');
       if (!mounted) return;
       setState(() => _error = 'Something went wrong. Please try again.');
     } finally {

@@ -91,9 +91,8 @@ def test_me_after_verified_photo(client, db):
 def test_me_level_is_calculated_from_points(client, db):
     # A row saved with a wrong level (e.g. by an older formula) is shown correctly
     user = get_user(db)
-    user.total_points, user.current_level = 10, 1
-    db.add(user)
-    db.commit()
+    user.total_points, user.current_level = 10, 3
+    db.add(user); db.commit()
     assert client.get("/users/me").json()["current_level"] == 1
 
 

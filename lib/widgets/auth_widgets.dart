@@ -27,7 +27,7 @@ class GrowyLogo extends StatelessWidget {
 
 class GrowyPrimaryButton extends StatelessWidget {
   final String label;
-  final VoidCallback onPressed;
+  final VoidCallback? onPressed;
   final double width;
   final double height;
   final double fontSize;

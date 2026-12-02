@@ -130,7 +130,7 @@ class _EvolvingAvatarState extends State<EvolvingAvatar>
       _controller.addListener(_onTick);
       await _controller.forward().orCancel;
       if (mounted) widget.onFinished();
-    } catch (e) {
+    } on FlutterError catch (e) {
       // If anything goes wrong, skip the animation instead of getting stuck.
       debugPrint('Evolution animation skipped: $e');
       if (mounted) widget.onFinished();

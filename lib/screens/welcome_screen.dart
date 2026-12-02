@@ -12,23 +12,23 @@ class WelcomeScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: AppColors.surface,
+      backgroundColor: AppColors.surface, // white in light mode, dark in dark mode
       body: Stack(
         fit: StackFit.expand,
         children: [
-          const Positioned.fill(
-            child: GrowyBackgroundBlobs(preset: GrowyBlobPreset.top),
+          const Positioned.fill( // to fill the whole page
+            child: GrowyBackgroundBlobs(preset: GrowyBlobPreset.top), // the moving circles in the background
           ),
           SafeArea(
             child: Column(
               children: [
                 const Spacer(flex: 3),
-                const Flexible(
+                const Flexible( // for growy logo 
                   flex: 6,
                   child: GrowyFadeIn(
                     duration: Duration(milliseconds: 500),
                     child: FittedBox(
-                      fit: BoxFit.scaleDown,
+                      fit: BoxFit.scaleDown, // fit inside any screen
                       child: GrowyLogo(width: 230, height: 257),
                     ),
                   ),
@@ -58,7 +58,7 @@ class WelcomeScreen extends StatelessWidget {
                     ),
                   ),
                 ),
-                const Spacer(flex: 4),
+                const Spacer(flex: 4),// make space between text and button
                 Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 24),
                   child: ConstrainedBox(
@@ -69,7 +69,7 @@ class WelcomeScreen extends StatelessWidget {
                         label: 'Get Started',
                         height: 72,
                         fontSize: 18,
-                        onPressed: () => Navigator.push(
+                        onPressed: () => Navigator.push( // open the login screen on top the current
                           context,
                           MaterialPageRoute(
                             builder: (_) => const LoginScreen(),
@@ -79,7 +79,7 @@ class WelcomeScreen extends StatelessWidget {
                     ),
                   ),
                 ),
-                const SizedBox(height: 48),
+                const SizedBox(height: 48),// under the button
               ],
             ),
           ),

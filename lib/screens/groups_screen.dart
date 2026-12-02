@@ -49,8 +49,8 @@ class _GroupsScreenState extends State<GroupsScreen> {
         _discover = results[1];
         _failed = false;
       });
-   } catch (e, st) {
-  debugPrint('Could not load groups: $e\n$st');
+    } on ApiException catch (e) {
+      debugPrint('Could not load groups: ${e.statusCode} ${e.message}');
       if (mounted) setState(() => _failed = true);
     }
     
@@ -73,7 +73,8 @@ class _GroupsScreenState extends State<GroupsScreen> {
         _myGroups = [...?_myGroups, joined];
       });
       _toast('You joined ${group.name}');
-    } catch (_) {
+    } on ApiException catch (e) {
+      debugPrint('Join failed: ${e.statusCode} ${e.message}');
       if (mounted) _toast("Couldn't join ${group.name}. Try again.");
     } finally {
       if (mounted) setState(() => _joining.remove(group.id));
@@ -380,7 +381,8 @@ class _JoinWithCodeSheetState extends State<_JoinWithCodeSheet> {
       if (mounted) Navigator.of(context).pop(group);
     } on _GroupCodeNotFoundException {
       if (mounted) setState(() => _error = 'No group found with that code.');
-    } catch (_) {
+    } on ApiException catch (e) {
+      debugPrint('Join by code failed: ${e.statusCode} ${e.message}');
       if (mounted) setState(() => _error = "Couldn't join right now. Try again.");
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -521,8 +523,8 @@ class _CreateGroupSheetState extends State<_CreateGroupSheet> {
       if (mounted) {
         setState(() => _nameError = 'A group with that name already exists.');
       }
-    } catch (e) {
-      debugPrint('Could not create group: $e');
+    } on ApiException catch (e) {
+      debugPrint('Could not create group: ${e.statusCode} ${e.message}');
       if (mounted) {
         setState(() => _error = "Couldn't create the group. Try again.");
       }
@@ -819,7 +821,8 @@ class _GroupDetailsScreenState extends State<_GroupDetailsScreen> {
     try {
       final entries = await _groupsData.getLeaderboard(group.id);
       if (mounted) setState(() => _entries = entries);
-    } catch (_) {
+    } on ApiException catch (e) {
+      debugPrint('Could not load leaderboard: ${e.statusCode} ${e.message}');
       if (mounted) setState(() => _failed = true);
     }
   }
@@ -861,7 +864,8 @@ class _GroupDetailsScreenState extends State<_GroupDetailsScreen> {
     try {
       await _groupsData.leaveGroup(group.id);
       if (mounted) Navigator.of(context).pop(true);
-    } catch (_) {
+    } on ApiException catch (e) {
+      debugPrint('Could not leave group: ${e.statusCode} ${e.message}');
       if (!mounted) return;
       setState(() => _leaving = false);
       ScaffoldMessenger.of(context).showSnackBar(
@@ -1473,8 +1477,9 @@ class _GroupsToJoinStripState extends State<GroupsToJoinStrip> {
     try {
       final groups = await _groupsData.getDiscoverGroups();
       if (mounted) setState(() => _groups = groups.take(5).toList());
-    } catch (e) {
-      debugPrint('Could not load group suggestions: $e');
+    } on ApiException catch (e) {
+      // The strip simply stays hidden.
+      debugPrint('Could not load group suggestions: ${e.message}');
     }
   }
 
@@ -1487,7 +1492,8 @@ class _GroupsToJoinStripState extends State<GroupsToJoinStrip> {
       if (!mounted) return;
       setState(() => _groups.removeWhere((g) => g.id == group.id));
       messenger.showSnackBar(SnackBar(content: Text('You joined ${group.name}')));
-    } catch (_) {
+    } on ApiException catch (e) {
+      debugPrint('Join failed: ${e.statusCode} ${e.message}');
       messenger.showSnackBar(
         SnackBar(content: Text("Couldn't join ${group.name}. Try again.")),
       );
@@ -1567,9 +1573,10 @@ class _InviteCodeCardState extends State<_InviteCodeCard> {
           subject: 'Join ${widget.group.name} on Growy',
         ),
       );
-    } catch (e) {
-      debugPrint('Share failed: $e');
-      _copy(); // fall back to copying the code
+    } on PlatformException catch (e) {
+      // The phone's share sheet failed: copy the code instead.
+      debugPrint('Share failed: ${e.code}');
+      _copy();
     }
   }
 
@@ -2208,142 +2215,6 @@ class _GrowySmallButton extends StatelessWidget {
   }
 }
 
-/// A shared goal the whole group works toward.
-class _GroupGoal {
-  final String title;
-  final int current;
-  final int target;
-  final DateTime endDate;
-
-  const _GroupGoal({
-    required this.title,
-    required this.current,
-    required this.target,
-    required this.endDate,
-  });
-
-  double get progress =>
-      target <= 0 ? 0 : (current / target).clamp(0.0, 1.0).toDouble();
-
-  _GroupGoal copyWith({int? current}) => _GroupGoal(
-        title: title,
-        current: current ?? this.current,
-        target: target,
-        endDate: endDate,
-      );
-
-  factory _GroupGoal.fromJson(Map<String, dynamic> json) => _GroupGoal(
-        title: json['title'] as String,
-        current: (json['current'] ?? 0) as int,
-        target: (json['target'] ?? 0) as int,
-        endDate: DateTime.parse(json['end_date'] as String),
-      );
-}
-
-/// A group. Used for both "My Groups" and "Discover Groups".
-class _Group {
-  final String id;
-  final String name;
-  final String description;
-
-  /// "Study" or "Health".
-  final String category;
-
-  /// Picks the Material icon: "run", "book", "water", "workout".
-  final String iconKey;
-
-  /// Code friends type in "Join with a code". Shown on the group page.
-  final String? inviteCode;
-  final int memberCount;
-  final bool isJoined;
-
-  /// Only meaningful when [isJoined] is true.
-  final int userRank;
-  final int userPoints;
-
-  final _GroupGoal? goal;
-
-  const _Group({
-    required this.id,
-    required this.name,
-    required this.description,
-    required this.category,
-    required this.iconKey,
-    this.inviteCode,
-    required this.memberCount,
-    required this.isJoined,
-    this.userRank = 0,
-    this.userPoints = 0,
-    this.goal,
-  });
-
-  _Group copyWith({
-    int? memberCount,
-    bool? isJoined,
-    int? userRank,
-    int? userPoints,
-    _GroupGoal? goal,
-  }) {
-    return _Group(
-      id: id,
-      name: name,
-      description: description,
-      category: category,
-      iconKey: iconKey,
-      inviteCode: inviteCode,
-      memberCount: memberCount ?? this.memberCount,
-      isJoined: isJoined ?? this.isJoined,
-      userRank: userRank ?? this.userRank,
-      userPoints: userPoints ?? this.userPoints,
-      goal: goal ?? this.goal,
-    );
-  }
-
-  factory _Group.fromJson(Map<String, dynamic> json) => _Group(
-        id: json['id'].toString(),
-        name: json['group_name'] as String? ?? json['name'] as String,
-        description: (json['description'] ?? '') as String,
-        category: (json['category'] ?? '') as String,
-        iconKey: (json['icon_key'] ?? '') as String,
-        inviteCode: json['group_code'] as String?,
-        memberCount: (json['member_count'] ?? 0) as int,
-        isJoined: (json['is_joined'] ?? false) as bool,
-        userRank: (json['user_rank'] ?? 0) as int,
-        userPoints: (json['user_points'] ?? 0) as int,
-        goal: json['goal'] == null
-            ? null
-            : _GroupGoal.fromJson(json['goal'] as Map<String, dynamic>),
-      );
-}
-
-/// One row of a group's leaderboard.
-class _LeaderboardEntry {
-  final int rank;
-  final String userId;
-  final String displayName;
-  final int points;
-
-  /// True for the signed-in user's own row (highlighted).
-  final bool isMe;
-
-  const _LeaderboardEntry({
-    required this.rank,
-    required this.userId,
-    required this.displayName,
-    required this.points,
-    required this.isMe,
-  });
-
-  factory _LeaderboardEntry.fromJson(Map<String, dynamic> json) =>
-      _LeaderboardEntry(
-        rank: json['rank'] as int,
-        userId: json['user_id'].toString(),
-        displayName: (json['display_name'] ?? json['username'] ?? '') as String,
-        points: (json['points'] ?? 0) as int,
-        isMe: (json['is_me'] ?? false) as bool,
-      );
-}
-
 // ───────────────────────────────────────────────────────────── backend
 // Groups come from the backend (backend/groups.py). A member's points are the
 // XP they earned after joining; the goal counts this month's XP of all members.
@@ -2414,9 +2285,9 @@ class _GroupsData {
   Future<void> dismissGroup(String groupId) async {
     try {
       await ApiClient.postJson('/groups/$groupId/dismiss');
-    } catch (e) {
+    } on ApiException catch (e) {
       // The card is already hidden; it may come back after a refresh.
-      debugPrint('Could not hide group $groupId: $e');
+      debugPrint('Could not hide group $groupId: ${e.message}');
     }
   }
 
@@ -2424,8 +2295,8 @@ class _GroupsData {
   Future<void> undoDismissGroup(String groupId) async {
     try {
       await ApiClient.deleteJson('/groups/$groupId/dismiss');
-    } catch (e) {
-      debugPrint('Could not undo hiding group $groupId: $e');
+    } on ApiException catch (e) {
+      debugPrint('Could not undo hiding group $groupId: ${e.message}');
     }
   }
 

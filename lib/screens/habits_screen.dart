@@ -71,8 +71,8 @@ class _HabitsScreenState extends State<HabitsScreen> {
       final history = await _habitsData.getMonthHistory(month);
       if (!mounted) return;
       setState(() => _cache[_key(month)] = history);
-    } catch (e) {
-      debugPrint('Could not load habit history: $e');
+    } on ApiException catch (e) {
+      debugPrint('Could not load habit history: ${e.statusCode} ${e.message}');
       if (mounted) setState(() => _failed = true);
     } finally {
       if (mounted) setState(() => _loading = false);
@@ -329,10 +329,9 @@ class _HabitPickerSheetState extends State<_HabitPickerSheet> {
       final habits = await _homeService.getTodayHabits();
       if (mounted) setState(() => _habits = habits);
     } on ApiException catch (e) {
+      // HomeService reports every backend or network failure as ApiException.
+      debugPrint('Could not load habits: ${e.statusCode} ${e.message}');
       if (mounted) setState(() => _error = e.message);
-    } catch (e) {
-      debugPrint('Could not load habits: $e');
-      if (mounted) setState(() => _error = 'Could not load your habits.');
     }
   }
 
@@ -1256,12 +1255,6 @@ class _HabitCategories {
 
   static IconData icon(String category) =>
       isStudy(category) ? Icons.menu_book_rounded : Icons.favorite_rounded;
-
-  /// What to photograph. Keep these in line with the CLIP candidate labels
-  /// on the backend, so users photograph what the model is checking for.
-  static String photoHint(String category) => isStudy(category)
-      ? 'Your open book or notes on your desk'
-      : 'Your workout, running shoes or healthy meal';
 }
 
 // ───────────────────────────────────────────────────────────── backend

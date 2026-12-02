@@ -1,4 +1,6 @@
 import 'dart:convert';
+import 'dart:async';
+import 'dart:io';
 
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart' show debugPrint;
@@ -119,18 +121,25 @@ class VerificationService {
           contentType: MediaType('image', isPng ? 'png' : 'jpeg'),
         ),
       );
-
+      
+  VerificationException _unreachable(Object e) {
+    debugPrint('Photo upload failed: $e');
+    return VerificationException(
+      'Could not reach the server. Check your connection and try again.',
+    );
+  }
     final http.Response response;
     try {
       final client = _client;
       final sending = client == null ? request.send() : client.send(request);
       final streamed = await sending.timeout(_timeout);
       response = await http.Response.fromStream(streamed);
-    } catch (e) {
-      debugPrint('Photo upload to $uri failed: $e');
-      throw VerificationException(
-        'Could not reach the server. Check your connection and try again.',
-      );
+       } on TimeoutException {
+      throw _unreachable('timeout');
+    } on SocketException catch (e) {
+      throw _unreachable(e);
+    } on http.ClientException catch (e) {
+      throw _unreachable(e);
     }
 
     if (response.statusCode == 200) {
@@ -162,4 +171,5 @@ class VerificationService {
       'Something went wrong (${response.statusCode}). Please try again.',
     );
   }
+
 }

@@ -57,9 +57,9 @@ class _SignUpScreenState extends State<SignUpScreen> {
       gender: _gender!.apiValue,
     );
 
-    setState(() => _isLoading = false);
-
     if (!mounted) return;
+
+    setState(() => _isLoading = false);
 
     if (error != null) {
       ScaffoldMessenger.of(context)
@@ -67,7 +67,7 @@ class _SignUpScreenState extends State<SignUpScreen> {
       return;
     }
 
-    // Remember boy/girl on this phone (the backend can't store it yet),
+    // Remember boy/girl on this phone too (the backend also stores it),
     // and open the customizer showing the matching character.
     final avatarGender =
     _gender == GrowyGender.male ? AvatarGender.boy : AvatarGender.girl;
@@ -166,7 +166,7 @@ class _SignUpScreenState extends State<SignUpScreen> {
                           index: 6,
                           child: GrowyPrimaryButton(
                             label: 'Sign Up',
-                            onPressed: _handleSignUp,
+                            onPressed: _isLoading ? null : _handleSignUp,
                           ),
                         ),
                       ],
