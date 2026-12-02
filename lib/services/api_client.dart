@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
@@ -158,10 +159,21 @@ class ApiClient {
             ? "The server at ${ApiConfig.baseUrl} didn't answer. Is the backend running?"
             : "The server didn't answer. Please try again.",
       );
-    } catch (e) {
-      // SocketException, ClientException, "Insecure HTTP is not allowed"...
-      debugPrint('Backend unreachable (${ApiConfig.baseUrl}): $e');
-      throw ApiException(
+      } on SocketException catch (e) {
+      // No internet, or the server address can't be reached.
+      throw _unreachable(e);
+    } on http.ClientException catch (e) {
+      // The connection was closed or refused.
+      throw _unreachable(e);
+    } on HandshakeException catch (e) {
+      // HTTPS (TLS) connection failed.
+      throw _unreachable(e);
+    }
+  }
+
+  static ApiException _unreachable(Object e) {
+    debugPrint('Backend unreachable (${ApiConfig.baseUrl}): $e');
+    return ApiException(
         ApiErrorKind.network,
         kDebugMode
             ? "Can't reach the server at ${ApiConfig.baseUrl}. "
@@ -169,7 +181,7 @@ class ApiClient {
             : "Can't reach the server. Check your connection and try again.",
       );
     }
-  }
+  
 
   static bool _isMissingUser(http.Response r) =>
       r.statusCode == 404 && r.body.contains('User not found');
@@ -234,7 +246,9 @@ class ApiClient {
     try {
       final json = jsonDecode(r.body);
       if (json is Map && json['detail'] is String) return json['detail'] as String;
-    } catch (_) {}
+       } on FormatException {
+      // The error body was not JSON.
+    }
     return null;
   }
 }
