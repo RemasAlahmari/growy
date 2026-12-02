@@ -54,3 +54,7 @@ firebase.json
 lib/firebase_options.dart
 .venv/
 backend/growy_local.db
+
+# Performance test (Student 2)
+backend/perf_photos/
+backend/perf_results*.csv
