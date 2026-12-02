@@ -1,3 +1,5 @@
+// growy_motion.dart: shared animation timings and curves for the whole app
+
 import 'package:flutter/material.dart';
 
 /// Growy's motion tokens. Every animation in the app takes its duration and
@@ -44,6 +46,7 @@ class GrowyMotion {
 
   /// Delay for the [index]th item of a staggered list.
   static Duration staggerDelay(int index) {
+    // Stop growing after the 6th item; never negative
     final step = index < maxStaggered ? index : maxStaggered - 1;
     return staggerStep * (step < 0 ? 0 : step);
   }

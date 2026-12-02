@@ -1,3 +1,5 @@
+// verification_service.dart: sends a habit photo to the backend for AI checking
+
 import 'dart:convert';
 import 'dart:async';
 import 'dart:io';
@@ -35,7 +37,7 @@ class VerificationResult {
   /// The user's XP total after this attempt.
   final int? totalPoints;
 
-  /// The user's level after this attempt (0–4), decided by the backend.
+  /// The user's level after this attempt (1–4), decided by the backend.
   final int? currentLevel;
 
   /// True when this verification moved the user up a level.
@@ -46,6 +48,7 @@ class VerificationResult {
 
   bool get isVerified => status == 'verified';
 
+  // Build the result from the backend's JSON (missing values get safe defaults)
   factory VerificationResult.fromJson(Map<String, dynamic> json) {
     return VerificationResult(
       status: json['verification_status'] as String? ?? 'rejected',
@@ -87,7 +90,7 @@ class VerificationService {
   final http.Client? _client;
   final Future<String?> Function() _getToken;
 
-  // The AI usually answers in a few seconds; the backend gives up after 30 s.
+  // The AI usually answers in a few seconds; the backend gives up after 60 s.
   static const Duration _timeout = Duration(seconds: 60);
 
   /// The logged-in user's Firebase ID token, or null when nobody is logged in.
@@ -102,11 +105,13 @@ class VerificationService {
     required String habitId,
     required XFile photo,
   }) async {
+    // 1. Must be logged in
     final token = await _getToken();
     if (token == null) {
       throw VerificationException('You are not logged in.');
     }
 
+    // 2. Build the upload request (address, token, photo)
     final uri = ApiClient.uri('/habits/$habitId/complete/ai');
     final bytes = await photo.readAsBytes();
     final isPng = photo.name.toLowerCase().endsWith('.png');
@@ -121,20 +126,22 @@ class VerificationService {
           contentType: MediaType('image', isPng ? 'png' : 'jpeg'),
         ),
       );
-      
-  VerificationException _unreachable(Object e) {
-    debugPrint('Photo upload failed: $e');
-    return VerificationException(
-      'Could not reach the server. Check your connection and try again.',
-    );
-  }
+
+    // Same "can't reach the server" error for all connection problems
+    VerificationException _unreachable(Object e) {
+      debugPrint('Photo upload failed: $e');
+      return VerificationException(
+        'Could not reach the server. Check your connection and try again.',
+      );
+    }
+    // 3. Send it with a time limit; connection problems become a clear message
     final http.Response response;
     try {
       final client = _client;
       final sending = client == null ? request.send() : client.send(request);
       final streamed = await sending.timeout(_timeout);
       response = await http.Response.fromStream(streamed);
-       } on TimeoutException {
+    } on TimeoutException {
       throw _unreachable('timeout');
     } on SocketException catch (e) {
       throw _unreachable(e);
@@ -142,6 +149,7 @@ class VerificationService {
       throw _unreachable(e);
     }
 
+    // 4. Read the answer: success, or a message for each error status
     if (response.statusCode == 200) {
       return VerificationResult.fromJson(
         jsonDecode(response.body) as Map<String, dynamic>,

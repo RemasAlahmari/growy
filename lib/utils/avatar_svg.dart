@@ -1,3 +1,5 @@
+// avatar_svg.dart: loads avatar SVG files and recolours them
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show rootBundle;
 

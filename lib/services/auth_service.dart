@@ -4,12 +4,14 @@ import 'package:firebase_auth/firebase_auth.dart';
 import '../config/api_config.dart';
 import 'api_client.dart';
 
+// Each method returns null on success, or an error message to show
 class AuthService {
   final FirebaseAuth _auth = FirebaseAuth.instance;
 
   /// Kept for older code: the address now lives in [ApiConfig.baseUrl].
   static String get backendUrl => ApiConfig.baseUrl;
 
+  // Sign up: create the Firebase account, then the Growy database row
   Future<String?> signUp({
     required String email,
     required String password,
@@ -46,9 +48,10 @@ class AuthService {
       // password) or logging in later will finish the setup.
       return 'Your account was created, but the Growy server could not be '
           'reached: ${e.message}';
-    } 
+    }
   }
 
+  // Log in: Firebase sign-in, then make sure the database row exists
   Future<String?> logIn({
     required String email,
     required String password,
@@ -60,7 +63,7 @@ class AuthService {
       );
     } on FirebaseAuthException catch (e) {
       return e.message ?? 'Login failed';
-    } 
+    }
 
     // Make sure this account has a row in the Growy database, so Home can load.
     // Not blocking: if the server is down, Home shows the error and a retry button.
@@ -93,6 +96,6 @@ class AuthService {
         default:
           return e.message ?? 'Could not send the reset email. Please try again.';
       }
-    } 
+    }
   }
 }

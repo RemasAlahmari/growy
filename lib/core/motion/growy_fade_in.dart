@@ -1,3 +1,5 @@
+// growy_fade_in.dart: fade in while rising slightly
+
 import 'package:flutter/material.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 
@@ -27,12 +29,14 @@ class GrowyFadeIn extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // Reduce motion on: a short fade only
     if (GrowyMotion.reduced(context)) {
       return child.animate().fadeIn(duration: GrowyMotion.reducedFade);
     }
     var effects = child
         .animate(delay: delay)
         .fadeIn(duration: duration, curve: GrowyMotion.enterCurve);
+    // Add the rise only if an offset is set
     if (offset != 0) {
       effects = effects.moveY(
         begin: offset,

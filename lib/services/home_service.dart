@@ -1,3 +1,5 @@
+// home_service.dart: loads the Home screen data (profile, today's habits, groups)
+
 import '../models/habit_summary.dart';
 import 'api_client.dart';
 
@@ -23,8 +25,9 @@ class UserProfile {
   /// 'male' / 'female' (chosen on Sign Up), or null for older accounts.
   final String? gender;
 
+  // Build the profile from JSON (missing values get defaults)
   factory UserProfile.fromJson(Map<String, dynamic> json) {
-       final username = json['username'] as String? ?? '';
+    final username = json['username'] as String? ?? '';
     return UserProfile(
       username: username,
       displayName: (json['display_name'] as String?)?.trim().isNotEmpty == true
@@ -70,7 +73,7 @@ class JoinedGroup {
     'run': ['walk', 'run', 'step', 'jog'],
     'book': ['read', 'study', 'book', 'notes', 'homework'],
     'water': ['water', 'drink', 'hydrat'],
-    'workout': ['workout', 'gym', 'exercise'],  
+    'workout': ['workout', 'gym', 'exercise'],
   };
 
   /// The group's type: its icon_key, or guessed from its name.
@@ -85,7 +88,7 @@ class JoinedGroup {
       return 'book';
     }
     if (n.contains('water') || n.contains('hydrat')) return 'water';
-   
+
     return '';
   }
 
@@ -139,6 +142,7 @@ class HomeService {
   /// GET /groups/mine -> the groups this user has joined.
   Future<List<JoinedGroup>> getMyGroups() async {
     final decoded = await ApiClient.getJson('/groups/mine');
+    // Accepts both answer shapes: {"groups": [...]} or a plain list
     final list = decoded is Map<String, dynamic>
         ? (decoded['groups'] as List<dynamic>? ?? const [])
         : decoded as List<dynamic>;
@@ -165,7 +169,7 @@ class HomeService {
   /// (older backend), guesses from the habit's name and photo label.
   static String _habitCategory(Map<String, dynamic> json) {
     final fromBackend =
-        normalizeCategory(json['category'] ?? json['habit_category']);
+    normalizeCategory(json['category'] ?? json['habit_category']);
     if (fromBackend != null) return fromBackend;
 
     final text = '${json['name'] ?? ''} ${json['ai_label'] ?? ''}'.toLowerCase();

@@ -1,3 +1,5 @@
+// growy_press_effect.dart: a button shrinks a little while pressed
+
 import 'package:flutter/material.dart';
 
 import 'growy_motion.dart';
@@ -28,6 +30,7 @@ class GrowyPressEffect extends StatefulWidget {
 class _GrowyPressEffectState extends State<GrowyPressEffect> {
   bool _down = false;
 
+  // Update the pressed state (skip if disabled or unchanged)
   void _set(bool down) {
     if (!widget.enabled || _down == down) return;
     setState(() => _down = down);
@@ -36,6 +39,7 @@ class _GrowyPressEffectState extends State<GrowyPressEffect> {
   @override
   Widget build(BuildContext context) {
     if (GrowyMotion.reduced(context)) return widget.child;
+    // Listener only watches the finger; the child still handles the tap
     return Listener(
       behavior: HitTestBehavior.translucent,
       onPointerDown: (_) => _set(true),

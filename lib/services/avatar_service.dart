@@ -1,3 +1,5 @@
+// avatar_service.dart: loads and saves the avatar on the backend
+
 import '../models/character_config.dart';
 import '../utils/avatar_stage.dart';
 import 'api_client.dart';
