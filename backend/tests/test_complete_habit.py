@@ -1,3 +1,5 @@
+
+
 from sqlmodel import select
 from models import User, HabitLog, today_ksa
 from conftest import make_png
@@ -19,7 +21,7 @@ def add_rejected_attempts(session, count):
             user_id=1,
             completed_date=today_ksa(),
             points_earned=0,
-            verification_status="rejected",
+            verification_status="rejected"
         ))
     session.commit()
 
@@ -84,6 +86,7 @@ def test_reaching_500_points_levels_up(client, session):
 
     response = upload_photo(client)
 
+    assert response.status_code == 200
     data = response.json()
     assert data["total_points"] == 505
     assert data["current_level"] == 2

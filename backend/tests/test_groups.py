@@ -1,7 +1,4 @@
-"""Groups: create, discover, join, join by code, dismiss/undo, leave, leaderboard, goals.
 
-Run from the backend folder:  python -m pytest tests/test_groups.py -v
-"""
 from datetime import datetime, timedelta, timezone
 
 from sqlmodel import select

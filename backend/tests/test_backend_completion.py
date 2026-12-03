@@ -149,11 +149,16 @@ def test_level_up_is_reported_and_saved(client, db):
     user.total_points = 495
     db.add(user)
     db.commit()
+
     body = upload(client, habit_id(db, "Reading")).json()
     assert body["total_points"] == 505
     assert body["current_level"] == 2 and body["leveled_up"] is True
     assert get_user(db).current_level == 2
 
+    assert body["total_points"] == 505
+    assert body["current_level"] == 2
+    assert body["leveled_up"] is True
+    assert get_user(db).current_level == 2
 
 # ---------- Health ----------
 def test_health_reports_how_logins_are_checked(client):

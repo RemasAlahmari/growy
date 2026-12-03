@@ -1,5 +1,5 @@
-import logging
 import os
+import logging
 import re
 from contextlib import asynccontextmanager
 from datetime import date, datetime, timedelta, timezone
@@ -8,17 +8,20 @@ from typing import Optional
 from fastapi import FastAPI, Depends, HTTPException, UploadFile, File, Query
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import func, text, update
+
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlmodel import SQLModel, Session, select, Field
 
 import ai_verification
 import groups
 import photos
+
 from auth import verify_token, init_firebase, login_check_mode, FIREBASE_SETUP_ERRORS
 from database import create_db_and_tables, database_kind, get_session, engine
 from deps import get_current_user
 from leveling import calculate_level, xp_progress
 from models import User, Habit, Avatar, HabitLog, today_ksa
+
 from seed_groups import ensure_groups
 from seed_habits import ensure_habits
 from streaks import count_streak, longest_streak
@@ -79,6 +82,7 @@ async def lifespan(app: FastAPI):
         for line in ensure_habits(session):  # adds the 4 default habits if they are missing
             if line.startswith("Added"):
                 logger.info("Habit %s", line)
+
         for line in ensure_groups(session):  # adds the default groups if they are missing
             if line.startswith("Added"):
                 logger.info("Group %s", line)

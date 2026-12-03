@@ -1,3 +1,4 @@
+
 """Tests for the user, profile, history and health endpoints used by Home, Me and Habits."""
 from datetime import date, datetime, timedelta, timezone
 
@@ -239,3 +240,10 @@ def test_longest_streak():
     assert longest_streak(set()) == 0
 
 
+def test_xp_progress():
+    assert xp_progress(0) == (0, 500)
+    assert xp_progress(99) == (99, 500)
+    assert xp_progress(100) == (100, 500)
+    assert xp_progress(950) == (450, 1000)
+    assert xp_progress(3000) == (0, None)
+    assert xp_progress(5000) == (2000, None)
