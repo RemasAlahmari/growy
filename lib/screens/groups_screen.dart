@@ -2053,7 +2053,7 @@ class _LoadError extends StatelessWidget {
 
 enum _GrowyButtonStyle { primary, secondary }
 
-/// Full-width 54px Growy button.
+
 /// Primary: green fill + soft shadow. Secondary: white with green border.
 /// Pass `onPressed: null` to disable it.
 class _GrowyButton extends StatelessWidget {
@@ -2150,8 +2150,6 @@ class _GrowyButton extends StatelessWidget {
   }
 }
 
-/// 36px compact button for "Join" and similar inline actions.
-/// The tap area is padded to 48px for accessibility.
 class _GrowySmallButton extends StatelessWidget {
   final String label;
   final VoidCallback? onPressed;
@@ -2317,8 +2315,6 @@ class _GroupsData {
 
 final _GroupsData _groupsData = _GroupsData();
 
-/// Growy colour tokens. Every widget reads colours from here instead of
-/// typing hex codes, so a palette change happens in one place.
 class _GrowyColors {
   _GrowyColors._();
 

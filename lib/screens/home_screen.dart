@@ -1,4 +1,4 @@
-import 'package:flutter/foundation.dart' show kDebugMode;
+import 'package:flutter/foundation.dart' show kDebugMode; // just to try the avatar by long press
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -24,61 +24,58 @@ import '../widgets/character_preview.dart';
 import '../widgets/evolving_avatar.dart';
 import '../widgets/habit_card.dart';
 
-Color get _secondaryText => GrowyPalette.textSecondary;
-Color get _pink => GrowyPalette.secondary;
+Color get _secondaryText => GrowyPalette.textSecondary; //gray
+Color get _pink => GrowyPalette.secondary;// pink
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key, this.config});
 
-  // Optional starting look (e.g. passed right after first-time avatar setup).
-  // The saved avatar is then loaded from GET /users/me/avatar.
-  final CharacterConfig? config;
+  
+  final CharacterConfig? config;// Optional starting look then the saved avatar is loaded
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
 }
 
 class _HomeScreenState extends State<HomeScreen> {
-  late CharacterConfig _config;
+  late CharacterConfig _config;// current avatar
   final AvatarService _avatarService = AvatarService();
-  final HomeService _homeService = HomeService();
+  final HomeService _homeService = HomeService(); // both of them talk to the backend
 
-  // Boy or girl character (saved on the phone, or from the backend later).
-  AvatarGender _gender = AvatarGender.girl;
+ 
+  AvatarGender _gender = AvatarGender.girl; // boy or girl and the default is girl
 
-  // While the avatar evolves, these hold the old and new level.
-  // null = no evolution playing, Home shows the normal CharacterPreview.
-  int? _evolveFrom;
+  
+  int? _evolveFrom;// both hold the old and new level, null = no evolution playing
   int? _evolveTo;
 
-  // Debug only: which evolution the long-press test plays next (1→2, 2→3, 3→4).
-  int _debugNextFrom = 1;
+  
+  int _debugNextFrom = 1;// Debug only: evolution long-press test 
 
-  // Data from the backend (GET /users/me, GET /habits/today, GET /groups/mine)
-  UserProfile? _profile;
 
-  // Today's list: the user's own habits + habits their groups need,
-  // each habit once, still-to-do first.
-  List<_TodayItem> _items = [];
+  UserProfile? _profile;// Data from the backend (GET /users/me,/habits/today,/groups/mine)
+
+  
+
+  List<_TodayItem> _items = [];// Today's list
   bool _isLoading = true;
   String? _error;
 
-  int get _totalXp => _profile?.totalPoints ?? 0;
+  int get _totalXp => _profile?.totalPoints ?? 0;// 0 if there is no profile
 
   @override
   void initState() {
     super.initState();
-    _config = widget.config ?? CharacterConfig.defaultConfig();
-    _loadGender();
+    _config = widget.config ?? CharacterConfig.defaultConfig(); 
+    _loadGender(); // 3 indpendent loads all at the same time no await
     _loadHomeData();
     _loadSavedAvatar();
   }
 
-  // Picks boy/girl: saved on this phone first, then the backend value
-  // (once GET /users/me returns "gender"), otherwise girl.
+  
   Future<void> _loadGender() async {
-    final gender = await AvatarGenderStore.resolve(
-      backendValue: _profile?.gender,
+    final gender = await AvatarGenderStore.resolve( //saved on this phone first
+      backendValue: _profile?.gender,//then the backend value
     );
     if (!mounted) return;
     setState(() => _gender = gender);
@@ -90,45 +87,42 @@ class _HomeScreenState extends State<HomeScreen> {
       _error = null;
     });
     try {
-      final results = await Future.wait<Object?>([
-        _homeService.getMe(),
-        _homeService.getHabitCatalog(),
-        // Groups failing (e.g. older backend) shouldn't break Home.
-        _homeService.getMyGroups().catchError(
+      final results = await Future.wait<Object?>([ // run 4 request at the same time and wait untill all finish
+        _homeService.getMe(), // name, XP, level, streak
+        _homeService.getHabitCatalog(), // 4 habits and thier daily state
+        
+        _homeService.getMyGroups().catchError(// Groups failing won't break Home.
           (Object e) {
             debugPrint('Could not load groups: $e');
             return <JoinedGroup>[];
           },
           test: (e) => e is ApiException,
         ),
-        MyHabitsStore.load(),
+        MyHabitsStore.load(), // selected habits stored in the phone
       ]);
       if (!mounted) return;
 
-      // The level before this reload (null on the very first load, so
-      // opening the app never plays a level-up).
-      final oldLevel = _profile == null ? null : _level;
-
+      
+      final oldLevel = _profile == null ? null : _level;//level before  reload is null so  opening the app never plays a level-up
       setState(() {
-        _profile = results[0] as UserProfile;
+        _profile = results[0] as UserProfile; // name, XP, level, streak
         _items = _buildTodayList(
-          results[1] as List<HabitEntry>,
-          results[3] as Set<String>?,
-          results[2] as List<JoinedGroup>,
+          results[1] as List<HabitEntry>,// 4 habits and thier daily state
+          results[3] as Set<String>?,// selected habits stored in the phone
+          results[2] as List<JoinedGroup>, // groups 
         );
         _isLoading = false;
       });
-      _loadGender();
+      _loadGender();// reload it with the backend value
 
-       // Tonight's reminder: skipped if everything is done, otherwise it
-      // says how many habits are left.
+       
       ReminderService.updateTodayProgress(
         remaining: _items.where((i) => !i.habit.completedToday).length,
-      );
+      );//reminder skipped if everything is done or show how many left
 
       final newLevel = _level;
       if (oldLevel != null && newLevel > oldLevel) {
-        _celebrateLevelUp(oldLevel, newLevel);
+        _celebrateLevelUp(oldLevel, newLevel);// if the new is bigger than old 
       }
     } on ApiException catch (e) {
       // Backend or network problem (see ApiClient).
@@ -142,7 +136,6 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   // First load failed: a full-page error with "Try again".
-  // Pull-to-refresh failed: keep showing the old data, explain in a snack bar.
   void _showLoadError() {
     if (!mounted) return;
     const message =
@@ -169,13 +162,13 @@ class _HomeScreenState extends State<HomeScreen> {
   ) {
     final todo = <_TodayItem>[];
     final done = <_TodayItem>[];
-    for (final entry in catalog) {
-      final isPersonal = myHabitIds == null || myHabitIds.contains(entry.habit.id);
+    for (final entry in catalog) { // go throgh each habit in the catalog
+      final isPersonal = myHabitIds == null || myHabitIds.contains(entry.habit.id);// weather the user choose it or not it is personal
       final groupNames = groups
-          .where((g) => g.needs(entry))
-          .map((g) => g.name)
+          .where((g) => g.needs(entry))  // groups names that use this habit
+          .map((g) => g.name)// compare group type with habit
           .toList();
-      if (!isPersonal && groupNames.isEmpty) continue;
+      if (!isPersonal && groupNames.isEmpty) continue;// neather personal not groups skip
       final item = _TodayItem(
         habit: entry.habit,
         isPersonal: isPersonal,
@@ -186,9 +179,9 @@ class _HomeScreenState extends State<HomeScreen> {
     return [...todo, ...done];
   }
 
-  // Opens "My habits", then reloads Home if the user saved a change.
+  // Opens "My habits" and wait for bool if it is true then it's saved and reloaded
   Future<void> _openAddHabits() async {
-    final changed = await Navigator.push<bool>(
+    final changed = await Navigator.push<bool>( // true (save) 
       context,
       MaterialPageRoute(builder: (_) => const AddHabitScreen()),
     );
@@ -196,8 +189,7 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   // Level went up. Each level (1–4) has its own character, so the avatar
-  // evolves first (1→2, 2→3, 3→4) and the level-up card opens after.
-  // The card-only branch is a safety net in case the stage did not change.
+  
   void _celebrateLevelUp(int fromLevel, int toLevel) {
     if (avatarStageForLevel(toLevel) > avatarStageForLevel(fromLevel)) {
       setState(() {
@@ -219,8 +211,8 @@ class _HomeScreenState extends State<HomeScreen> {
     _showLevelUpCard(toLevel, evolved: true);
   }
 
-  // The teammate's level-up card (growy_level_up_animation.dart), with the
-  // new character glowing inside it.
+  // The  level-up card (growy_level_up_animation.dart)
+
   void _showLevelUpCard(int level, {required bool evolved}) {
     if (!mounted) return;
     showGrowyLevelUp(
@@ -240,9 +232,8 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  // DEBUG ONLY (long-press the avatar): plays 1→2, then 2→3, then 3→4,
-  // without needing real XP. Does nothing in release builds.
-  void _debugEvolve() {
+ 
+  void _debugEvolve() {// long press
     if (_evolveFrom != null) return; // one at a time
     final from = _debugNextFrom;
     _debugNextFrom = from == 3 ? 1 : from + 1;
@@ -252,9 +243,8 @@ class _HomeScreenState extends State<HomeScreen> {
     });
   }
 
-  // GET /users/me/avatar — shows the user's saved colors when Home opens.
-  // The backend returns default colors if nothing was saved yet. If the request
-  // fails (e.g. backend not running), Home just keeps the default look.
+  // GET /users/me/avatar shows the user's saved colors when Home opens, if nothing saved then the default colors
+  
   Future<void> _loadSavedAvatar() async {
     try {
       final saved = await _avatarService.getMyAvatar();
@@ -266,8 +256,7 @@ class _HomeScreenState extends State<HomeScreen> {
     }
   }
 
-  // Opens AI photo verification for a habit, then reloads Home so the
-  // points, streak, and "done" state update after a successful check.
+  
   Future<void> _openVerification(HabitSummary habit) async {
     if (habit.completedToday) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -277,42 +266,38 @@ class _HomeScreenState extends State<HomeScreen> {
     }
     await Navigator.push(
       context,
-      MaterialPageRoute(builder: (_) => VerifyHabitScreen(habit: habit)),
+      MaterialPageRoute(builder: (_) => VerifyHabitScreen(habit: habit)),// if the habit not completed it moves to verfication screen
     );
     if (!mounted) return;
     _loadHomeData();
   }
 
-  // Back from Groups, Habits or Me: habits may have been verified, the gender
-  // or profile changed, so refresh what Home shows.
+  // update all the changes happened from either Groups, My Habit,  Me
   void _onBackFromTab() {
     if (!mounted) return;
     _loadHomeData();
     _loadSavedAvatar();
   }
 
-  // Opens the customizer with the current look, gender and level, then
-  // updates Home if the user pressed Save (pressing back returns null = no change).
+  
   Future<void> _openCustomizer() async {
     final result = await Navigator.push<CharacterConfig>(
       context,
       MaterialPageRoute(
-        builder: (_) => AvatarCustomizerScreen(
+        builder: (_) => AvatarCustomizerScreen(// Opens the customizer with the current look
           initialConfig: _config,
           initialGender: _gender,
           level: _level,
         ),
       ),
     );
-    if (result != null) {
+    if (result != null) {// updates Home if the user pressed Save,returns null = no change
       setState(() => _config = result);
       _loadGender(); // the user may have switched girl/boy
     }
   }
 
   // The level comes from the backend (current_level, 1–4).
-  // These floors match the backend and are only used for the progress bar:
-  // 0–499 -> Level 1, 500–1499 -> 2, 1500–2999 -> 3, 3000+ -> 4 (max)
   // _levelFloors[0] is where Level 1 starts, _levelFloors[1] Level 2, and so on.
   static const List<int> _levelFloors = [0, 500, 1500, 3000];
   static const int _minLevel = 1;
@@ -330,7 +315,7 @@ class _HomeScreenState extends State<HomeScreen> {
   int? get _nextLevelFloor => _isMaxLevel ? null : _levelFloors[_level];
   int get _xpIntoLevel {
     final xp = _totalXp - _currentLevelFloor;
-    return xp < 0 ? 0 : xp;
+    return xp < 0 ? 0 : xp;// never below zero
   }
 
   int? get _xpToNextLevel {
@@ -359,8 +344,7 @@ class _HomeScreenState extends State<HomeScreen> {
             child: Column(
               children: [
                 Expanded(child: _buildBody()),
-                // Reload when coming back from Groups/Habits/Me, in case the
-                // user joined or left a group or changed their habits.
+                // Reload when coming back from Groups/Habits/Me
                 _BottomNav(onReturn: _onBackFromTab),
               ],
             ),
@@ -397,11 +381,11 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Widget _buildBody() {
-    if (_isLoading && _profile == null) {
+    if (_isLoading && _profile == null) {// loaded without data 
       return const Center(child: CircularProgressIndicator());
     }
 
-    if (_error != null && _profile == null) {
+    if (_error != null && _profile == null) { // error without data
       return Center(
         child: Padding(
           padding: const EdgeInsets.all(24),
@@ -423,7 +407,7 @@ class _HomeScreenState extends State<HomeScreen> {
         ),
       );
     }
-
+ // else the contents
     final items = _items;
     final doneCount = items.where((i) => i.habit.completedToday).length;
 
@@ -459,7 +443,7 @@ class _HomeScreenState extends State<HomeScreen> {
           ),
           const SizedBox(height: 20),
 
-          // Avatar hero — the level-up "evolve" moment lives here
+          
           GrowyFadeIn(
             delay: const Duration(milliseconds: 80),
             child: Center(
@@ -649,7 +633,7 @@ class _HomeScreenState extends State<HomeScreen> {
             ),
           const SizedBox(height: 14),
           // Suggested groups come after today's habits, so the daily loop stays first.
-          const GroupsToJoinStrip(),
+          const GroupsToJoinStrip(), //from groups screen
         ],
       ),
     );

@@ -50,11 +50,11 @@ class _SignUpScreenState extends State<SignUpScreen> {
 
     setState(() => _isLoading = true);
 
-    final error = await _authService.signUp(
+    final error = await _authService.signUp(// send the email and pass to firebase, username and gender to the backend
       email: email,
       password: password,
       username: username,
-      gender: _gender!.apiValue,
+      gender: _gender!.apiValue,// ! make sure it is not null, apiValue return male or female 
     );
 
     if (!mounted) return;
@@ -67,11 +67,10 @@ class _SignUpScreenState extends State<SignUpScreen> {
       return;
     }
 
-    // Remember boy/girl on this phone too (the backend also stores it),
-    // and open the customizer showing the matching character.
+    
     final avatarGender =
     _gender == GrowyGender.male ? AvatarGender.boy : AvatarGender.girl;
-    await AvatarGenderStore.save(avatarGender);
+    await AvatarGenderStore.save(avatarGender); // save it on the phone to show it faster if the backend is late
     if (!mounted) return;
 
     Navigator.pushReplacement(

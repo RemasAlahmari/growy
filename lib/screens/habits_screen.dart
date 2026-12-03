@@ -1,6 +1,4 @@
-// Growy — Habits page (calendar + history of photo-verified habits).
-// Self-contained: every helper below is private to this file.
-// Open it with: HabitsScreen()
+
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -15,9 +13,7 @@ import '../theme/app_theme.dart';
 import 'add_habits_screen.dart';
 import 'verify_habit_screen.dart';
 
-/// Habits tab: a calendar of verified completions and the history for the
-/// selected day. Every entry was verified with a photo taken in the app;
-/// this page only displays those photos and never lets the user add one.
+
 class HabitsScreen extends StatefulWidget {
   /// Opens the habit list with edit/delete. Wire it to your My Habits screen.
   final VoidCallback? onManageHabits;
@@ -61,7 +57,7 @@ class _HabitsScreenState extends State<HabitsScreen> {
 
   MonthHistory? get _history => _cache[_key(_month)];
 
-  Future<void> _loadMonth(DateTime month, {bool force = false}) async {
+  Future<void> _loadMonth(DateTime month, {bool force = false}) async { // bring the month from GET /habit-logs into cache
     if (!force && _cache.containsKey(_key(month))) return;
     setState(() {
       _loading = true;
@@ -108,7 +104,6 @@ class _HabitsScreenState extends State<HabitsScreen> {
     );
   }
 
-  /// "Verify a habit" (empty history): lists today's habits from the backend;
   /// picking one opens photo verification, then this month is reloaded.
   Future<void> _openHabitPicker() async {
     final habit = await showModalBottomSheet<HabitSummary>(
@@ -517,14 +512,12 @@ class _PhotoViewerScreen extends StatelessWidget {
   }
 }
 
-/// First column of the calendar. Sunday-first matches the usual Saudi
-/// calendar; change to DateTime.monday for Monday-first.
+
 const int _kFirstWeekday = DateTime.sunday;
 
 /// Month grid with activity levels. Built from plain widgets, no packages.
 ///
-/// Day looks: none = plain number · 1 habit = small dot · 2 = light green
-/// circle · 3+ = solid green circle · selected = dark ring · today = bold.
+
 class _CalendarMonth extends StatelessWidget {
   final DateTime month;
   final Map<int, int> dayCounts;
@@ -912,7 +905,6 @@ class _LogPhoto extends StatelessWidget {
   }
 }
 
-/// White rounded card with a 1px border. The base of every Growy card.
 class _GrowyCard extends StatelessWidget {
   final Widget child;
   final EdgeInsetsGeometry padding;
@@ -1258,9 +1250,7 @@ class _HabitCategories {
 }
 
 // ───────────────────────────────────────────────────────────── backend
-// getMonthHistory → GET /habit-logs?month=YYYY-MM (this user's verified completions).
-// Each verified log has its photo (a 640 px copy kept by the backend); logs saved
-// before photos were stored show a placeholder.
+// getMonthHistory → GET /habit-logs?month=YYYY-MM 
 
 class _HabitsData {
   Future<MonthHistory> getMonthHistory(DateTime month) async {

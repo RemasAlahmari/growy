@@ -19,10 +19,7 @@ Color get _errorColor => GrowyPalette.error;
 /// Opened from a habit card on Home. The user takes a live photo with the
 /// camera (gallery uploads are not allowed),
 /// the backend checks it with the Gemini AI, and the result is shown here.
-/// Home reloads its data when this screen closes.
-///
-/// A level-up is celebrated on Home (avatar evolution + level-up card),
-/// not here, so the card never shows twice.
+
 class VerifyHabitScreen extends StatefulWidget {
   const VerifyHabitScreen({super.key, required this.habit});
 
@@ -37,28 +34,26 @@ class _VerifyHabitScreenState extends State<VerifyHabitScreen> {
   final VerificationService _service = VerificationService();
 
   XFile? _photo;
-  Uint8List? _photoBytes; // for the preview (works on Android and web)
+  Uint8List? _photoBytes; // for the preview 
   bool _isSubmitting = false;
-  VerificationResult? _result;
+  VerificationResult? _result; //from the server
   String? _error;
 
-  /// True once today's attempts for this habit are used up (no more tries).
-  bool _outOfAttempts = false;
+  
+  bool _outOfAttempts = false; //true if finish the 3 trials of the day
 
   bool get _isVerified => _result?.isVerified ?? false;
 
-  /// Nothing more to do on this screen: verified, or out of attempts.
-  bool get _isDone => _isVerified || _outOfAttempts;
+  bool get _isDone => _isVerified || _outOfAttempts;// Nothing more to do on this screen
 
   /// Camera only: the photo must be taken now, never picked from the gallery.
   Future<void> _takePhoto() async {
     try {
-      // Resize before upload: the AI doesn't need a huge image,
-      // and smaller files upload much faster.
+     
       final photo = await _picker.pickImage(
         source: ImageSource.camera,
         preferredCameraDevice: CameraDevice.rear,
-        maxWidth: 1024,
+        maxWidth: 1024,//resize before upload, backend decline more than 5MB
         maxHeight: 1024,
         imageQuality: 80,
       );
@@ -94,7 +89,7 @@ class _VerifyHabitScreenState extends State<VerifyHabitScreen> {
     });
 
     try {
-      final result = await _service.submitPhoto(
+      final result = await _service.submitPhoto(// send to AI service 
         habitId: widget.habit.id,
         photo: photo,
       );
@@ -188,9 +183,9 @@ class _VerifyHabitScreenState extends State<VerifyHabitScreen> {
             ],
             const SizedBox(height: 24),
             _PrimaryButton(
-              label: _isDone
+              label: _isDone // if it is done return to home
                   ? 'Back to Home'
-                  : (_isSubmitting ? 'Checking your photo...' : 'Verify Photo'),
+                  : (_isSubmitting ? 'Checking your photo...' : 'Verify Photo'),//else is submitting? 
               isLoading: _isSubmitting,
               onPressed: _isDone
                   ? () => Navigator.pop(context)
@@ -206,7 +201,7 @@ class _VerifyHabitScreenState extends State<VerifyHabitScreen> {
 class _InstructionCard extends StatelessWidget {
   const _InstructionCard({required this.label});
 
-  final String label; // the habit's photo instruction, e.g. "You reading, e.g. your hands holding an open book"
+  final String label; 
 
   @override
   Widget build(BuildContext context) {
@@ -281,10 +276,10 @@ class _PhotoPreview extends StatelessWidget {
           style: GoogleFonts.poppins(fontSize: 13, color: _secondaryText),
         ),
       ],
-    )
+    )// else
         : Image.memory(bytes!, fit: BoxFit.cover, gaplessPlayback: true);
 
-    // A new photo shrinks in slightly from a full-bleed "snap".
+    // A new photo shrinks 
     if (bytes != null && !reduced) {
       photo = photo
           .animate(key: ValueKey(bytes.hashCode))
@@ -362,7 +357,7 @@ class _PhotoPreview extends StatelessWidget {
 }
 
 /// "Checking your photo..." that turns into "Still checking..." after 8 s,
-/// so a slow server never looks frozen.
+
 class _CheckingLabel extends StatefulWidget {
   @override
   State<_CheckingLabel> createState() => _CheckingLabelState();

@@ -8,9 +8,7 @@ import '../services/my_habits_store.dart';
 import '../theme/app_theme.dart';
 
 /// "My habits": the user picks which of Growy's habits appear on Home.
-///
-/// Habits required by the user's groups always appear on Home, whether or
-/// not they're picked here; this screen just says so on the card.
+
 /// Pops with `true` after saving, so the caller can reload.
 class AddHabitScreen extends StatefulWidget {
   const AddHabitScreen({super.key});
@@ -33,14 +31,14 @@ class _AddHabitScreenState extends State<AddHabitScreen> {
   @override
   void initState() {
     super.initState();
-    _load();
+    _load(); 
   }
 
-  Future<void> _load() async {
+  Future<void> _load() async { // bring the habits from the server and the localy selected habits
     setState(() => _failed = false);
     try {
       final catalog = await _service.getHabitCatalog();
-      // Groups failing shouldn't stop the user from picking habits.
+      // Groups failing won't stop from picking habits.
       final groups = await _service.getMyGroups().catchError(
         (Object e) {
           debugPrint('Could not load groups: $e');
@@ -75,13 +73,13 @@ class _AddHabitScreenState extends State<AddHabitScreen> {
       _selected.length != _initial.length ||
       !_selected.containsAll(_initial);
 
-  void _toggle(String habitId) {
+  void _toggle(String habitId) { 
     setState(() {
       if (!_selected.remove(habitId)) _selected.add(habitId);
     });
   }
 
-  Future<void> _save() async {
+  Future<void> _save() async { // save and return true to home to reload
     setState(() => _saving = true);
     try {
       await MyHabitsStore.save(_selected);

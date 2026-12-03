@@ -12,8 +12,7 @@ import '../widgets/character_preview.dart';
 import 'home_screen.dart';
 
 class AvatarCustomizerScreen extends StatefulWidget {
-  // The avatar the user currently has, so the customizer opens showing it
-  // instead of always starting from the default look.
+  // The avatar the user currently has
   final CharacterConfig? initialConfig;
 
   final bool isFirstSetup;
@@ -83,8 +82,7 @@ class _AvatarCustomizerScreenState extends State<AvatarCustomizerScreen> {
     ],
   };
 
-  // Skin and Hair use Material icons; Shirt, Pants and Shoes use the small
-  // SVG icons at the bottom of this file (Material has no clothing icons).
+  
   final List<Map<String, dynamic>> _categories = const [
     {'key': 'skin', 'label': 'Skin', 'icon': Icons.face},
     {'key': 'hair', 'label': 'Hair', 'icon': Icons.content_cut},
@@ -137,7 +135,7 @@ class _AvatarCustomizerScreenState extends State<AvatarCustomizerScreen> {
     try {
       // PUT /users/me/avatar with _config.toJson() (skin, hair, shirt, pants, shoes)
       await _avatarService.saveMyAvatar(_config);
-      // Boy/girl is remembered on this phone and on the backend (other phones).
+     
       await AvatarGenderStore.save(_gender);
       try {
         await _avatarService.saveGender(_gender);
@@ -248,7 +246,7 @@ class _AvatarCustomizerScreenState extends State<AvatarCustomizerScreen> {
                 ),
               ),
 
-              // ---- Controls, grouped together above the Save button ----
+             
 
               // Girl / Boy switch
               Padding(
@@ -427,10 +425,10 @@ class _AvatarCustomizerScreenState extends State<AvatarCustomizerScreen> {
   }
 }
 
-// ---------------------------------------------------------------------------
+
 // Small clothing icons (24 × 24). Drawn in one colour; the tab recolours them
 // (white when selected, dark otherwise), just like the Material icons.
-// ---------------------------------------------------------------------------
+
 
 /// T-shirt.
 const String _shirtIcon =
