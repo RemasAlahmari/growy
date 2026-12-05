@@ -75,4 +75,9 @@ Backend tests: see `backend/README.md` (`pytest -v`).
 
 ## Team
 
-[TEAM CHECK: names and roles]
+| Member | Role |
+|---|---|
+| Remas Alahmari | Mobile application foundation: app startup, configuration, services for Firebase and backend communication (`main.dart`, `config/`, `services/`), avatar utilities (`utils/`), and animations (`core/motion/`) |
+| [Name] | [Role] |
+| [Name] | [Role] |
+| [Name] | [Role] |
