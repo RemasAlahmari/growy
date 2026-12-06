@@ -37,8 +37,8 @@ the same Wi-Fi reach it.
 On startup the server creates missing tables and columns, and adds the four default
 habits (Reading, Walking, Workout, Drink Water) and the seven default groups if they
 are missing. To also refresh the habits' points and photo instructions, run
-`python seed_habits.py`. There is no "create group" screen yet, so new groups are
-added to `GROUPS` in `seed_groups.py`.
+`python seed_habits.py`. Users create new groups in the app (`POST /groups`); the
+default groups are listed in `GROUPS` in `seed_groups.py`.
 
 Check http://localhost:8000/health. You should see (`database_type` is `postgresql` with Supabase):
 
@@ -53,6 +53,34 @@ Interactive docs (try every endpoint): http://localhost:8000/docs
 ```bash
 pytest -v
 ```
+
+## Project structure
+
+```
+backend/
+  main.py             FastAPI app: startup (lifespan), CORS, /health, user, avatar,
+                      habit, AI verification and progress endpoints
+  database.py         Database connection (Supabase, or a local SQLite file),
+                      table creation, one session per request
+  models.py           Database tables (User, Habit, HabitLog, Avatar, Group,
+                      GroupMember, GroupDismissal, Photo) and Saudi-time helpers
+  auth.py             Firebase setup and login token verification (verify_token)
+  deps.py             Finds the logged-in user's row from the verified token
+  ai_verification.py  Photo preparation and Gemini photo verification
+  photos.py           Photo storage in the database and GET /photos/{token}.jpg
+  groups.py           Group endpoints: create, join, leave, leaderboard, goals
+  leveling.py         Level and progress-bar calculation from the points
+  streaks.py          Current and longest streak calculation
+  seed_habits.py      The four default habits (run at startup, or by hand)
+  seed_groups.py      The default groups (run at startup)
+  scripts/            Performance test script for photo verification
+  tests/              Pytest tests (in-memory database, fake Firebase and Gemini)
+```
+
+Every request that needs a login goes through the same three steps before the
+endpoint runs: `verify_token` (auth.py) checks the Firebase token, `get_session`
+(database.py) opens a database session, and `get_current_user` (deps.py) loads the
+user's row.
 
 ## Endpoints used by the app
 
@@ -72,6 +100,7 @@ All except `/health` need `Authorization: Bearer <Firebase ID token>`.
 | GET | `/progress` | Last 7 days stats (no screen uses it yet) |
 | POST / DELETE | `/users/me/photo` | Me page profile photo (multipart field `file`) |
 | GET | `/photos/{token}.jpg` | Shows a saved photo (no login needed: the random token is the key) |
+| POST | `/groups` (`name`, `description`, `icon_key`, `goal_target`) | Create group card: creates the group with a new invite code; the creator joins it |
 | GET | `/groups/mine`, `/groups/discover` | Groups screen and the Home "Groups to join" strip |
 | POST | `/groups/{id}/join`, `/groups/join` (`{"group_code": "STUDY24"}`) | Join from a card / with a code (404 = unknown code) |
 | POST / DELETE | `/groups/{id}/dismiss` | "Not interested" / Undo |
@@ -94,8 +123,17 @@ username differs from what was typed, the typed text becomes the display name.
 
 ## Levels
 
-`leveling.py`: Level 0 = 0–99 XP, 1 = 100+, 2 = 500+, 3 = 1500+, 4 = 3000+ (max).
-The app's progress bars use the same numbers.
+`leveling.py`: every user starts at Level 1. Level 1 = 0–499 XP, 2 = 500+,
+3 = 1500+, 4 = 3000+ (max). The level is always calculated from the points, so it
+can't disagree with them. The app's progress bars use the same numbers
+(`_levelFloors` in `home_screen.dart`), so change both together.
+
+## Streaks
+
+`streaks.py`: a streak is the number of days in a row with at least one verified
+habit, counted in Saudi time. If nothing is verified today yet, the count starts
+from yesterday, so the streak doesn't look broken in the morning. The longest
+streak is shown on the Me page.
 
 ## AI photo verification
 

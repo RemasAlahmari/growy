@@ -78,6 +78,6 @@ Backend tests: see `backend/README.md` (`pytest -v`).
 | Member | Role |
 |---|---|
 | Remas Alahmari | Mobile application foundation: app startup, configuration, services for Firebase and backend communication (`main.dart`, `config/`, `services/`), avatar utilities (`utils/`), and animations (`core/motion/`) |
-| [Name] | [Role] |
+| Layan Alghamdi | Backend foundation: server startup and database connection (`main.py` startup, `database.py`, `models.py`, `seed_habits.py`), Firebase login verification (`auth.py`, `deps.py`), user account, profile and avatar endpoints, photo storage (`photos.py`), and points, levels, streaks and progress (`leveling.py`, `streaks.py`) |
 | [Name] | [Role] |
 | [Name] | [Role] |
